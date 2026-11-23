@@ -503,6 +503,7 @@ $('mode-select').onclick = () => setMode('select');
 $('mode-edit').onclick = () => setMode('edit');
 
 window.addEventListener('message', (e) => {
+  if (e.source !== $('canvas').contentWindow) return; // only the artifact talks to us
   let msg;
   try { msg = JSON.parse(e.data); } catch { return; }
   if (msg.type === 'dh-selected') {

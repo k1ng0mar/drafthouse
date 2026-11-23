@@ -526,9 +526,12 @@ async function handleRefine(req, res) {
   );
   const acc = deltaHandler(res);
   sseStart(res);
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
   try {
+    claimProject(project.id);
     const adapter = body.adapter && adapters.DEFS[body.adapter] ? body.adapter : null;
-    const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.4, timeoutMs: 900000 });
+    const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.4, timeoutMs: 900000, signal: abort.signal });
     const html0 = gateway.extractHtml(full);
     if (!html0) {
       project.chat.push({ role: 'assistant', content: full });
@@ -551,7 +554,7 @@ async function handleRefine(req, res) {
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
-  }
+  } finally { releaseProject(project.id); }
   res.end();
 }
 
@@ -735,7 +738,7 @@ async function modelTurn(messages, opts = {}) {
     }
     return text;
   }
-  return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature });
+  return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature, signal: opts.signal });
 }
 
 /* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
@@ -749,7 +752,10 @@ async function handleGenerate(req, res) {
   proj.chat.push({ role: 'user', content: body.brief });
   store.saveProject(proj);
   const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
-  await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter);
+  try {
+    claimProject(proj.id);
+    await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter);
+  } finally { releaseProject(proj.id); }
 }
 
 /* Shared generate pipeline: stream, interview-check, gate, version.
@@ -758,6 +764,10 @@ async function handleGenerate(req, res) {
 async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1, adapterId = null) {
   const acc = deltaHandler(res);
   sseStart(res);
+  // Abort the model call when the browser hangs up — otherwise a closed tab
+  // keeps burning tokens into a dead socket.
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
   try {
     const adapter = adapterId && adapters.DEFS[adapterId] ? adapterId : null;
     if (adapter) sse(res, { type: 'chat', text: `Driving ${adapters.DEFS[adapter].name}…` });
@@ -766,7 +776,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const letter = String.fromCharCode(65 + i);
       const note = variantCount > 1 ? `${brief}\n\n(VARIANT ${letter} of ${variantCount}: make this take visibly DIFFERENT from the others — different layout structure and emphasis, same brief and type.)` : brief;
       const messages = prompt.generateMessages(note, dsId, directionId || project.direction, project.type);
-      const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000 });
+      const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
       const form = extractForm(full);
       if (form) {
         if (i > 0) continue; // interview only on the first round
@@ -878,7 +888,10 @@ async function handleAnswers(req, res, params) {
     : `${brief}\n\n[form answers]\n- The user chose "decide for me": use your recommended defaults and build.`;
   project.chat.push({ role: 'user', content: lines.length ? answersText : `${brief} (decide for me)` });
   store.saveProject(project);
-  await runGenerate(res, project, answersText, project.designSystemId, directionId);
+  try {
+    claimProject(project.id);
+    await runGenerate(res, project, answersText, project.designSystemId, directionId);
+  } finally { releaseProject(project.id); }
 }
 
 /* ---------------- static + dispatch ---------------- */
@@ -886,7 +899,7 @@ async function handleAnswers(req, res, params) {
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
   const file = path.join(PUBLIC_DIR, rel);
-  if (!file.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'forbidden' });
+  if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, { error: 'forbidden' });
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, 'Not found', 'text/plain');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
@@ -899,6 +912,18 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
   try {
     if (pathname.startsWith('/api/')) {
+      // CSRF guard: the server is unauthenticated on localhost, so any open
+      // website could ride the user's browser to mutate local data. Allow
+      // same-origin browser requests and origin-less non-browser clients
+      // (curl, harnesses, MCP); reject cross-origin browser calls.
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const origin = req.headers.origin;
+        const host = req.headers.host || '';
+        if (origin) {
+          let oh = null; try { oh = new URL(origin).host; } catch {}
+          if (oh !== host) return send(res, 403, { error: 'Cross-origin request rejected' });
+        }
+      }
       if (pathname === '/api/generate' && req.method === 'POST') return await handleGenerate(req, res);
       const ans = pathname.match(/^\/api\/projects\/([\w-]+)\/answers$/);
       if (ans && req.method === 'POST') return await handleAnswers(req, res, { id: ans[1] });
@@ -922,7 +947,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') return serveStatic(req, res, pathname);
     send(res, 404, { error: 'Not found' });
   } catch (e) {
-    send(res, 500, { error: e.message });
+    send(res, e.status || 500, { error: e.status ? e.message : 'Internal error' });
   }
 });
 
