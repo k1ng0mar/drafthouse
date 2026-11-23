@@ -132,3 +132,9 @@ $('ds-import').onclick = async () => {
 
 $('system-close').onclick = () => $('system-dialog').close();
 $('btn-new-system').onclick = () => $('system-dialog').showModal();
+
+/* Re-run the first-run setup screen. */
+$('btn-rerun-setup').onclick = () => {
+  $('settings-dialog').close();
+  openSetup();
+};

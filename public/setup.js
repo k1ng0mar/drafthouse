@@ -1,0 +1,165 @@
+'use strict';
+/* First-run setup: pick a detected harness/runtime or connect an API manually.
+   Everything lands in the same generic provider config — no vendor lock-in. */
+
+/* global $, api, state, updateBadge, addMsg */
+
+const setup = { mode: null, models: [], chosen: null };
+
+function showStep(id) {
+  for (const s of ['setup-mode', 'setup-detect', 'setup-api', 'setup-done']) {
+    $(s).classList.toggle('hidden', s !== id);
+  }
+}
+
+function openSetup() {
+  $('setup-overlay').classList.remove('hidden');
+  showStep('setup-mode');
+}
+
+function closeSetup() {
+  $('setup-overlay').classList.add('hidden');
+}
+
+/* ---------- mode select ---------- */
+document.querySelectorAll('.setup-choice').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setup.mode = btn.dataset.mode;
+    if (setup.mode === 'detect') { showStep('setup-detect'); scan(); }
+    else showStep('setup-api');
+  });
+});
+
+/* ---------- detection ---------- */
+async function scan() {
+  const list = $('detect-list');
+  list.innerHTML = '<div class="detect-scanning">Probing local endpoints…</div>';
+  let found = [];
+  try {
+    found = (await api('/api/setup/detect')).found || [];
+  } catch (e) {
+    list.innerHTML = '<div class="detect-scan-fail">Scan failed: ' + esc(e.message) + '</div>';
+    return;
+  }
+  list.innerHTML = '';
+  if (!found.length) {
+    list.innerHTML = '<div class="detect-none">Nothing found on the usual ports. Running something else (Pantheon, a custom router)? Use “Connect an API”.</div>';
+    return;
+  }
+  for (const c of found) {
+    const card = document.createElement('div');
+    card.className = 'detect-card ' + c.status;
+    const head = document.createElement('div');
+    head.className = 'detect-head';
+    const name = document.createElement('strong');
+    name.textContent = c.name;
+    const stat = document.createElement('span');
+    stat.className = 'detect-status';
+    stat.textContent = c.status === 'ok' ? `${c.models.length} model${c.models.length === 1 ? '' : 's'}` : 'needs API key';
+    head.append(name, stat);
+    const url = document.createElement('div');
+    url.className = 'detect-url';
+    url.textContent = c.baseUrl;
+    card.append(head, url);
+    if (c.status === 'ok') {
+      const use = document.createElement('button');
+      use.className = 'primary detect-use';
+      use.textContent = 'Use this';
+      use.addEventListener('click', () => acceptDetected(c));
+      card.appendChild(use);
+    } else {
+      const keyIn = document.createElement('input');
+      keyIn.type = 'password';
+      keyIn.placeholder = 'API key';
+      keyIn.className = 'detect-key';
+      const go = document.createElement('button');
+      go.className = 'primary detect-use';
+      go.textContent = 'Connect';
+      go.addEventListener('click', () => acceptDetected(c, keyIn.value.trim()));
+      card.append(keyIn, go);
+    }
+    list.appendChild(card);
+  }
+}
+
+async function acceptDetected(c, apiKey) {
+  try {
+    state.config = await api('/api/setup/accept', { id: c.id, apiKey: apiKey || undefined, model: (c.models && c.models[0]) || undefined });
+    setup.chosen = c;
+    finishSetup();
+  } catch (e) {
+    addMsg('error', 'Setup: ' + e.message);
+  }
+}
+
+$('detect-rescan').addEventListener('click', scan);
+$('detect-back').addEventListener('click', () => showStep('setup-mode'));
+
+/* ---------- manual API ---------- */
+$('su-fetch').addEventListener('click', async () => {
+  const baseUrl = $('su-base').value.trim();
+  if (!baseUrl) return;
+  const btn = $('su-fetch');
+  btn.disabled = true;
+  btn.textContent = 'Fetching…';
+  try {
+    const r = await api('/api/config/test', { baseUrl, apiKey: $('su-key').value.trim() });
+    setup.models = r.models || [];
+    const sel = $('su-model');
+    sel.innerHTML = '';
+    for (const m of setup.models) {
+      const o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    }
+    const rev = $('su-review');
+    while (rev.options.length > 2) rev.remove(2);
+    for (const m of setup.models) {
+      const o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      rev.appendChild(o);
+    }
+    $('su-models').classList.remove('hidden');
+    $('api-connect').disabled = !setup.models.length;
+    if (!setup.models.length) btn.textContent = 'No models found';
+    else btn.textContent = '✓ ' + setup.models.length + ' models';
+  } catch (e) {
+    btn.textContent = 'Fetch models';
+    addMsg('error', 'Fetch failed: ' + e.message);
+  }
+  btn.disabled = false;
+});
+
+$('api-connect').addEventListener('click', async () => {
+  const baseUrl = $('su-base').value.trim();
+  const model = $('su-model').value;
+  if (!baseUrl || !model) return;
+  const review = $('su-review').value;
+  const hostname = new URL(baseUrl).hostname;
+  const name = (hostname === '127.0.0.1' || hostname === 'localhost') ? 'Local API' : hostname;
+  try {
+    state.config = await api('/api/config', {
+      providers: [{ id: 'api', name, baseUrl, apiKey: $('su-key').value.trim(), model }],
+      active: 'api',
+      reviewModel: review === '__main__' ? model : (review || null),
+    });
+    finishSetup();
+  } catch (e) {
+    addMsg('error', 'Connect failed: ' + e.message);
+  }
+});
+$('api-back').addEventListener('click', () => showStep('setup-mode'));
+
+/* ---------- done ---------- */
+function finishSetup() {
+  const p = (state.config.providers || []).find((x) => x.id === state.config.active) || {};
+  $('done-model').textContent = `${p.name || 'provider'} · ${p.model || ''}`;
+  showStep('setup-done');
+}
+
+$('setup-start').addEventListener('click', () => {
+  closeSetup();
+  updateBadge();
+  addMsg('system-note', 'Connected. Describe what you want to design.');
+  $('clarify').classList.remove('hidden');
+});

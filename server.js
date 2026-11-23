@@ -87,6 +87,70 @@ function deltaHandler(res) {
 const routes = [
   ['GET /api/config', async (req, res) => send(res, 200, store.maskConfig(store.loadConfig()))],
 
+  /* Setup wizard: probe well-known local model endpoints + env-keyed APIs.
+     Provider-agnostic — every hit becomes a standard {baseUrl, apiKey, model}
+     provider the user can accept or ignore. Fast: all probes in parallel. */
+  ['GET /api/setup/detect', async (req, res) => {
+    const candidates = [
+      { id: 'hermes', name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
+      { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
+      { id: 'lmstudio', name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+      { id: 'vllm', name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
+      { id: 'jan', name: 'Jan', baseUrl: 'http://127.0.0.1:1337/v1' },
+      { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY' },
+      { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY' },
+    ];
+    const probe = (c) => (async () => {
+      const key = c.envKey ? process.env[c.envKey] : '';
+      const headers = key ? { Authorization: 'Bearer ' + key } : {};
+      const ctl = AbortSignal.timeout(1500);
+      try {
+        const r = await fetch(c.baseUrl + '/models', { headers, signal: ctl });
+        if (r.ok) {
+          const j = await r.json().catch(() => ({}));
+          const models = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
+          return { ...c, status: 'ok', models: models.slice(0, 40), needsKey: false, hasKey: !!key };
+        }
+        if (r.status === 401 || r.status === 403) return { ...c, status: 'needs-key', models: [], needsKey: true, hasKey: !!key };
+        return { ...c, status: 'unreachable', models: [] };
+      } catch { return { ...c, status: 'unreachable', models: [] }; }
+    })();
+    const results = await Promise.all(candidates.map(probe));
+    const found = results.filter((r) => r.status !== 'unreachable');
+    send(res, 200, { found, missing: results.filter((r) => r.status === 'unreachable').map((r) => r.id) });
+  }],
+
+  /* Accept a detected candidate as the active provider. Keys from env stay
+     server-side; the browser never sees them. */
+  ['POST /api/setup/accept', async (req, res) => {
+    const body = await readBody(req);
+    const candidates = {
+      hermes: { name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
+      ollama: { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
+      lmstudio: { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+      vllm: { name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
+      jan: { name: 'Jan', baseUrl: 'http://127.0.0.1:1337/v1' },
+      openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY' },
+      openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY' },
+    };
+    const c = candidates[body.id];
+    if (!c) return send(res, 400, { error: 'Unknown candidate' });
+    const cfg = store.loadConfig();
+    const existing = cfg.providers.find((p) => p.baseUrl === gateway.normalizeBaseUrl(c.baseUrl));
+    const provider = {
+      id: existing ? existing.id : body.id,
+      name: c.name,
+      baseUrl: c.baseUrl,
+      apiKey: (c.envKey && process.env[c.envKey]) || (existing ? existing.apiKey : '') || (body.apiKey || ''),
+      model: body.model || (existing ? existing.model : '') || 'default',
+    };
+    if (existing) Object.assign(existing, provider); else cfg.providers.push(provider);
+    cfg.active = provider.id;
+    if (body.reviewModel !== undefined) cfg.reviewModel = body.reviewModel || null;
+    store.saveConfig(cfg);
+    send(res, 200, store.maskConfig(cfg));
+  }],
+
   ['POST /api/config', async (req, res) => {
     const body = await readBody(req);
     const cfg = store.loadConfig();

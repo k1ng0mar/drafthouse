@@ -634,6 +634,8 @@ async function boot() {
     else { $('clarify').classList.remove('hidden'); renderTypeChips(); }
     updateStageVisibility();
     updateBadge();
+    // First run: no provider configured → the setup screen takes over.
+    if (!(state.config.providers || []).length) openSetup();
   } catch (e) {
     addMsg('error', 'Startup: ' + e.message);
   }

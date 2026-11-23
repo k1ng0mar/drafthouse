@@ -183,6 +183,38 @@ button:disabled { opacity: 0.5; cursor: default; }
 #btn-variants.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
 #variant-switch { margin-left: 8px; }
 #variant-switch .vswitch { min-width: 30px; text-align: center; font-family: var(--font-mono); font-size: 12px; }
+
+/* ---------- first-run setup ---------- */
+#setup-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; align-items: center; justify-content: center; }
+#setup-overlay.hidden { display: none; }
+#setup-card { width: min(560px, 92vw); background: var(--surface); border: 1px solid var(--outline-var); border-radius: var(--r-lg, 16px); padding: 36px 40px; box-shadow: 0 8px 40px rgba(55,49,47,.10); }
+.setup-brand { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--on-surface-var); margin-bottom: 10px; }
+#setup-card h1 { font-family: var(--display); font-size: 26px; font-weight: 400; margin: 0 0 6px; }
+.setup-sub { font-size: 14px; color: var(--on-surface-var); margin: 0 0 22px; }
+.setup-step-title { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--on-surface-var); margin-bottom: 12px; }
+.setup-choice { display: block; width: 100%; text-align: left; border: 1px solid var(--outline); background: var(--bg); border-radius: var(--r-md, 10px); padding: 14px 16px; margin-bottom: 10px; cursor: pointer; }
+.setup-choice:hover { border-color: var(--primary); }
+.setup-choice strong { display: block; font-size: 15px; margin-bottom: 3px; }
+.setup-choice span { font-size: 13px; color: var(--on-surface-var); }
+.detect-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.detect-card { border: 1px solid var(--outline); border-radius: var(--r-md, 10px); padding: 12px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.detect-card.ok { border-left: 3px solid var(--primary); }
+.detect-head { display: flex; gap: 8px; align-items: baseline; flex: 1 1 100%; }
+.detect-status { font-family: var(--font-mono); font-size: 12px; color: var(--on-surface-var); }
+.detect-url { font-family: var(--font-mono); font-size: 12px; color: var(--on-surface-var); flex: 1; }
+.detect-key { flex: 1 1 140px; border: 1px solid var(--outline); border-radius: var(--r-sm, 6px); padding: 6px 9px; font: inherit; font-size: 13px; background: var(--bg); }
+.detect-use { padding: 6px 14px; border-radius: var(--r-sm, 6px); border: none; cursor: pointer; font-size: 13px; }
+.detect-scanning, .detect-none, .detect-scan-fail { font-size: 13.5px; color: var(--on-surface-var); padding: 8px 0; }
+#setup-api label { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--on-surface-var); margin: 10px 0 4px; }
+#setup-api input, #setup-api select { width: 100%; border: 1px solid var(--outline); border-radius: var(--r-sm, 6px); background: var(--bg); color: var(--on-surface); padding: 8px 10px; font: inherit; font-size: 14px; }
+#su-fetch { margin-top: 10px; }
+.setup-actions { display: flex; gap: 8px; margin-top: 18px; justify-content: flex-end; }
+.setup-actions .ghost, .setup-actions .primary { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: var(--r-sm, 6px); padding: 7px 14px; font-size: 13px; cursor: pointer; }
+.setup-actions .primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 600; }
+.setup-actions .primary:disabled { opacity: .5; cursor: default; }
+.setup-done-line { font-size: 15px; margin-bottom: 16px; }
+.review-model-row { display: block; font-size: 12px; color: var(--on-surface-var); margin-top: 14px; }
+.review-model-row input { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--outline); border-radius: var(--r-sm, 6px); background: var(--bg); color: var(--on-surface); padding: 7px 10px; font: inherit; font-size: 13px; }
 .msg.error .bubble { background: #FCEBEA; border: 1px solid var(--error-cont); color: var(--error); }
 
 /* suggestions */

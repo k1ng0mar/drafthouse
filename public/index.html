@@ -142,6 +142,60 @@
     </section>
   </main>
 
+  <!-- First-run setup: harness/runtime detection or manual API -->
+  <div id="setup-overlay" class="hidden" role="dialog" aria-label="Studio setup">
+    <div id="setup-card">
+      <div class="setup-brand">Drafthouse Studio</div>
+      <h1>How should the studio reach a model?</h1>
+      <p class="setup-sub">You can change this any time in Settings. Nothing here is tied to one vendor.</p>
+
+      <div id="setup-mode" class="setup-step">
+        <button class="setup-choice" data-mode="detect">
+          <strong>Detected on this machine</strong>
+          <span>Scan for local harnesses and runtimes — Hermes, Ollama, LM Studio, vLLM…</span>
+        </button>
+        <button class="setup-choice" data-mode="api">
+          <strong>Connect an API</strong>
+          <span>Any OpenAI-compatible endpoint: base URL, key, pick a model.</span>
+        </button>
+      </div>
+
+      <div id="setup-detect" class="setup-step hidden">
+        <div class="setup-step-title">Scanning this machine…</div>
+        <div id="detect-list" class="detect-list"></div>
+        <div class="setup-actions">
+          <button id="detect-rescan" class="ghost">Rescan</button>
+          <button id="detect-back" class="ghost">Back</button>
+        </div>
+      </div>
+
+      <div id="setup-api" class="setup-step hidden">
+        <div class="setup-step-title">Connect an OpenAI-compatible API</div>
+        <label>Base URL <input id="su-base" placeholder="https://api.openai.com/v1"></label>
+        <label>API key <input id="su-key" type="password" placeholder="sk-…"></label>
+        <button id="su-fetch" class="ghost">Fetch models</button>
+        <div id="su-models" class="hidden">
+          <label>Main model <select id="su-model"></select></label>
+          <label>Self-review model (vision, optional)
+            <select id="su-review">
+              <option value="">None — HTML-only review</option>
+              <option value="__main__">Same as main model</option>
+            </select>
+          </label>
+        </div>
+        <div class="setup-actions">
+          <button id="api-back" class="ghost">Back</button>
+          <button id="api-connect" class="primary" disabled>Connect</button>
+        </div>
+      </div>
+
+      <div id="setup-done" class="setup-step hidden">
+        <div class="setup-done-line">✓ Ready — <span id="done-model"></span></div>
+        <button id="setup-start" class="primary">Start designing</button>
+      </div>
+    </div>
+  </div>
+
   <dialog id="settings-dialog">
     <h2>Model providers</h2>
     <p class="dialog-hint">Any OpenAI-compatible endpoint works: Hermes router, OpenRouter, OpenAI, vLLM, Ollama…</p>
@@ -151,6 +205,7 @@
       <input id="review-model" placeholder="model id that can see images — enables screenshot review" value="">
     </label>
     <div class="dialog-actions">
+      <button id="btn-rerun-setup" class="ghost">Run setup again</button>
       <button id="settings-cancel" class="ghost">Cancel</button>
       <button id="settings-save" class="primary">Save</button>
     </div>
@@ -179,6 +234,7 @@
 
 <script src="/app.js"></script>
 <script src="/panels.js"></script>
+<script src="/setup.js"></script>
 <script src="/settings.js"></script>
 </body>
 </html>
