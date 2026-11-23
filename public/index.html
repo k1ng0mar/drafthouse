@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('dh-theme') || 'folio';</script>
 </head>
 <body>
   <header id="topbar">
@@ -22,6 +23,12 @@
     </div>
 
     <div class="top-controls">
+      <div id="theme-switch" role="radiogroup" aria-label="Theme" title="Theme">
+        <button class="theme-dot" data-theme-set="folio" role="radio" title="Folio (warm light)"><i></i></button>
+        <button class="theme-dot" data-theme-set="paper" role="radio" title="Paper (ink on paper)"><i></i></button>
+        <button class="theme-dot" data-theme-set="noir" role="radio" title="Noir (warm dark)"><i></i></button>
+        <button class="theme-dot" data-theme-set="slate" role="radio" title="Slate (cool dark)"><i></i></button>
+      </div>
       <label class="field">
         <span>System</span>
         <select id="design-system"></select>

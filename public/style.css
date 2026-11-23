@@ -21,6 +21,8 @@
   --outline-var: #B9B0AD;
   --error: #9F403D;
   --error-cont: #FE8983;
+  --warn: #b45309;
+  --warn-cont: rgba(180,83,9,.08);
   --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-xl: 16px;
   --g-xs: 4px; --g-sm: 8px; --g-md: 12px; --g-lg: 16px; --g-xl: 24px;
   --font-body: "Lato", "Helvetica Neue", Arial, sans-serif;
@@ -51,6 +53,60 @@ button.primary { background: var(--primary); color: var(--on-primary); font-weig
 button.primary:hover { background: var(--on-primary-cont); }
 button.ghost { border-color: var(--outline-var); background: var(--bg); }
 button:disabled { opacity: 0.5; cursor: default; }
+
+/* ── themes ──────────────────────────────────────────────── */
+/* Four curated looks over the same token set — swatches in the topbar. */
+[data-theme="paper"] {
+  --bg: #F7F5F0; --surface-low: #F1EEE7; --surface: #EAE6DD; --surface-high: #E2DDD2;
+  --surface-highest: #D9D3C6;
+  --on-surface: #26231F; --on-surface-var: #5D574D;
+  --primary: #3E3A34; --on-primary: #F7F5F0; --primary-cont: #DDD8CC; --on-primary-cont: #2E2B26;
+  --tertiary: #8A4A2F; --tertiary-cont: #F3CDBA; --on-tert-cont: #6E3620;
+  --outline: #6E675C; --outline-var: #B5AEA0;
+  --error: #8E3B32; --error-cont: #F2B5AC;
+  color-scheme: light;
+}
+[data-theme="noir"] {
+  --bg: #16120F; --surface-low: #1D1815; --surface: #241E1A; --surface-high: #2C2520;
+  --surface-highest: #352D27;
+  --on-surface: #EFE6E0; --on-surface-var: #A99C94;
+  --primary: #C4A99C; --on-primary: #241C17; --primary-cont: #4A3B33; --on-primary-cont: #EFE0D7;
+  --tertiary: #D9A05B; --tertiary-cont: #5C4326; --on-tert-cont: #F5D9B0;
+  --outline: #8A7C73; --outline-var: #4A403A;
+  --error: #E58B84; --error-cont: #5C2A26;
+  --warn: #E8A44D; --warn-cont: rgba(232,164,77,.12);
+  color-scheme: dark;
+}
+[data-theme="slate"] {
+  --bg: #10141A; --surface-low: #151A21; --surface: #1B212A; --surface-high: #222A35;
+  --surface-highest: #2A3441;
+  --on-surface: #E4EAF2; --on-surface-var: #97A3B2;
+  --primary: #9DB4CC; --on-primary: #141A22; --primary-cont: #33455A; --on-primary-cont: #DCE6F0;
+  --tertiary: #7FB8A8; --tertiary-cont: #2A4A42; --on-tert-cont: #CFEAE2;
+  --outline: #7C8794; --outline-var: #3A4552;
+  --error: #E08C85; --error-cont: #55282A;
+  --warn: #E8B04D; --warn-cont: rgba(232,176,77,.12);
+  color-scheme: dark;
+}
+
+/* theme switch — Tweaks-style swatches */
+#theme-switch {
+  display: flex; gap: 6px; align-items: center;
+  padding: 4px 8px; border-radius: 99px; border: 1px solid var(--outline-var);
+}
+.theme-dot { padding: 0; border: none; background: none; border-radius: 99px; line-height: 0; }
+.theme-dot i {
+  display: block; width: 16px; height: 16px; border-radius: 99px;
+  border: 1px solid var(--outline-var);
+  background: linear-gradient(135deg, var(--dot-bg, #fff) 0 62%, var(--dot-ac, #333) 62% 100%);
+  transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+.theme-dot:hover i { transform: scale(1.15); }
+.theme-dot[aria-checked="true"] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--on-surface); }
+.theme-dot[data-theme-set="folio"]  i { --dot-bg: #FFF8F6; --dot-ac: #6B5B55; }
+.theme-dot[data-theme-set="paper"]  i { --dot-bg: #F7F5F0; --dot-ac: #8A4A2F; }
+.theme-dot[data-theme-set="noir"]   i { --dot-bg: #241E1A; --dot-ac: #D9A05B; }
+.theme-dot[data-theme-set="slate"]  i { --dot-bg: #1B212A; --dot-ac: #7FB8A8; }
 
 /* ── top bar ─────────────────────────────────────────────── */
 #topbar {
@@ -212,9 +268,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .harness-badges { display: flex; gap: 6px; flex-wrap: wrap; }
 .badge { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .03em; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--outline); color: var(--on-surface-var); }
 .badge.ok { border-color: var(--primary); color: var(--primary); }
-.badge.partial { border-color: #b45309; color: #b45309; }
-.badge.warn { border-color: #b45309; color: #b45309; background: rgba(180,83,9,.08); }
-.harness-warning { font-size: 12.5px; color: #b45309; margin: 2px 0 6px; }
+.badge.partial { border-color: var(--warn); color: var(--warn); }
+.badge.warn { border-color: var(--warn); color: var(--warn); background: var(--warn-cont); }
+.harness-warning { font-size: 12.5px; color: var(--warn); margin: 2px 0 6px; }
 .harness-note { font-size: 13px; color: var(--on-surface-var); margin: 8px 0 6px; }
 .harness-wire { font-family: var(--font-mono); font-size: 11.5px; background: var(--bg); border: 1px solid var(--outline-var); border-radius: var(--r-sm, 6px); padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 0 0 8px; }
 .harness-copy { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: var(--r-sm, 6px); padding: 4px 10px; font-size: 12px; cursor: pointer; }
