@@ -77,7 +77,58 @@ const TOOLS = [
       required: ['projectId'],
     },
   },
+  {
+    // read_skill pattern (pen.dev): serve the workflow manual on demand so a
+    // connecting agent learns how to drive the studio before it calls tools.
+    name: 'drafthouse_skill',
+    description: 'Read the Drafthouse design workflow guide: how to brief, interview handling, artifact types, refine discipline. Call this before your first drafthouse_generate if unsure how to proceed.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ];
+
+const SKILL_TEXT = `DRAFTHOUSE STUDIO — DESIGN WORKFLOW
+
+You are driving a design studio that produces finished, single-file HTML design
+artifacts (websites, mobile screens, dashboards, decks) and gates them through
+mechanical + taste checks before delivery.
+
+HOW TO GENERATE
+1. Call drafthouse_generate with a SPECIFIC brief: artifact type, subject,
+   audience, tone. "A booking site for a small climbing gym in Sheffield" —
+   not "a website".
+2. The response is EITHER a finished HTML artifact OR an interview: a set of
+   clarifying questions with options. If you get questions, answer them from
+   the user's intent (never invent facts the user did not give) and re-generate
+   with the answers appended to the brief.
+3. Every delivered artifact has passed a mechanical gate (contrast, overflow,
+   placeholder checks) and a taste critic. Trust the gate report; surface
+   remaining critic notes to the user as advisory.
+
+REFINE DISCIPLINE
+- One named change per refine: "make the hero headline larger" — not a list of
+  ten unrelated edits.
+- Use selector+comment for surgical element changes; instruction for layout or
+  copy changes.
+- Tokens bind every turn: do not introduce colors or fonts outside the design
+  system / direction already in use.
+
+TASTE RULES THE STUDIO ENFORCES
+- No invented metrics, testimonials, or statistics — placeholder facts must be
+  visibly structural, not fake-credible.
+- Placeholder images are designed fields (typographic/gradient compositions),
+  never hotlinked stock photos.
+- Avoid the generic AI kit: serif display + off-white + warm orange accent +
+  card edge bars. Pick a direction that fits the domain.
+
+ARTIFACT TYPES
+website, web-app, mobile-app (phone frames, 44px targets), dashboard (filled
+with meaningful data), slides (1920x1080, no page scroll), one-pager,
+social/marketing. State the type in the brief when it matters.
+
+EXPORT
+drafthouse_export returns final standalone HTML with user overrides baked in.
+Projects persist server-side; reuse projectId across calls.
+`;
 
 let buf = '';
 process.stdin.on('data', (chunk) => {
@@ -142,6 +193,8 @@ async function handle(msg) {
       } else if (name === 'drafthouse_export') {
         const r = await call('/api/projects/' + args.projectId + '/export');
         out = r.status === 200 ? r.json.raw || '(html)' : 'Error: ' + (r.json.error || r.status);
+      } else if (name === 'drafthouse_skill') {
+        out = SKILL_TEXT;
       } else {
         out = 'Unknown tool: ' + name;
       }

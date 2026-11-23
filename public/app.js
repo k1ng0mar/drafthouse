@@ -257,7 +257,7 @@ async function generate(brief) {
   const fullBrief = Object.keys(choices).length
     ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
     : brief;
-  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined }, note);
+  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined }, note);
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
@@ -436,7 +436,7 @@ async function refine(payload, userText) {
   let acc = '';
   let lastRender = 0;
   try {
-    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides, baseHtml: state.project.artifact.html }, (evt) => {
+    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides, baseHtml: state.project.artifact.html, adapter: state.config && state.config.driver || undefined }, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
         const now = Date.now();
@@ -615,6 +615,10 @@ $('btn-export').onclick = () => {
 function updateBadge() {
   const cfg = state.config;
   const badge = $('model-badge');
+  if (cfg && cfg.driver && adapters && adapters.length) {
+    const a = adapters.find((x) => x.id === cfg.driver && x.available);
+    if (a) { badge.textContent = `⚡ via ${a.name}`; badge.className = 'mono-badge ok'; return; }
+  }
   if (!cfg || !cfg.providers || !cfg.providers.length) {
     badge.textContent = 'no model — Settings';
     badge.className = 'mono-badge err';
@@ -624,11 +628,19 @@ function updateBadge() {
   badge.textContent = `${p.name} · ${p.model}`;
   badge.className = 'mono-badge ok';
 }
+let adapters = [];
+async function loadAdapters() {
+  try { adapters = (await api('/api/adapters')).adapters || []; } catch { adapters = []; }
+  updateBadge();
+}
 
 async function boot() {
   try {
     state.config = await api('/api/config');
     await loadSystems();
+    // Adapter detection probes slow CLIs (~25s worst case) — don't block the
+    // UI on it; the badge updates when the scan lands (server caches it).
+    loadAdapters();
     const p = JSON.parse(sessionStorage.getItem('dh-project') || 'null');
     if (p) await openProject(p);
     else { $('clarify').classList.remove('hidden'); renderTypeChips(); }

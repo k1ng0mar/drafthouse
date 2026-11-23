@@ -10,6 +10,12 @@ function providerCard(p) {
     <input class="p-base" placeholder="Base URL (https://…/v1)" value="${esc(p.baseUrl || '')}">
     <input class="p-key" type="password" placeholder="API key (leave masked to keep)" value="${esc(p.apiKey || '')}">
     <input class="p-model" placeholder="Model id" value="${esc(p.model || '')}">
+    <input class="p-tokens" placeholder="Max tokens (optional)" value="${esc(p.maxTokens || '')}" style="width:110px">
+    <select class="p-tokenparam" title="Token parameter name some endpoints require" style="width:190px">
+      <option value="" ${!p.tokenParam ? 'selected' : ''}>token param: auto (max_tokens)</option>
+      <option value="max_tokens" ${p.tokenParam === 'max_tokens' ? 'selected' : ''}>max_tokens</option>
+      <option value="max_completion_tokens" ${p.tokenParam === 'max_completion_tokens' ? 'selected' : ''}>max_completion_tokens</option>
+    </select>
     <label style="display:flex;gap:4px;align-items:center;font-size:.8rem">
       <input type="radio" name="active-provider" ${p.id === state.config.active ? 'checked' : ''}> active
     </label>
@@ -62,6 +68,8 @@ $('settings-save').onclick = async () => {
       id, name, baseUrl,
       apiKey: card.querySelector('.p-key').value,
       model: card.querySelector('.p-model').value.trim() || 'default',
+      maxTokens: Number(card.querySelector('.p-tokens').value.trim()) || undefined,
+      tokenParam: card.querySelector('.p-tokenparam').value || undefined,
     });
   }
   try {

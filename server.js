@@ -15,6 +15,7 @@ const prompt = require('./lib/prompt');
 const gate = require('./lib/gate');
 const critic = require('./lib/critic');
 const types = require('./lib/types');
+const adapters = require('./lib/adapters');
 const directions = require('./lib/directions');
 
 const PORT = Number(process.env.PORT || 7749);
@@ -84,6 +85,9 @@ function deltaHandler(res) {
 
 /* ---------------- routes ---------------- */
 
+let adapterCache = null;
+let adapterCacheAt = 0;
+
 const routes = [
   ['GET /api/config', async (req, res) => send(res, 200, store.maskConfig(store.loadConfig()))],
 
@@ -92,6 +96,17 @@ const routes = [
      - model source: an OpenAI-compatible endpoint the studio can call
      - driver: the harness can drive the editor via the studio's MCP server
      Provider-agnostic — every hit becomes a standard provider entry. */
+  ['GET /api/adapters', async (req, res) => {
+    // Detection probes slow CLIs (hermes --version alone takes ~26s). Cache
+    // in-process and warm at startup — like OpenDesign's detection warm-up.
+    const now = Date.now();
+    if (!adapterCache || now - adapterCacheAt > 120000) {
+      adapterCache = { adapters: await adapters.detectAdapters() };
+      adapterCacheAt = now;
+    }
+    send(res, 200, adapterCache);
+  }],
+
   ['GET /api/setup/detect', async (req, res) => {
     const { execFileSync } = require('child_process');
     const home = os.homedir();
@@ -342,11 +357,14 @@ const routes = [
           // masked key ("abcd…ef") means "keep existing"
           apiKey: (!p.apiKey || p.apiKey.includes('…')) ? (prev ? prev.apiKey : '') : p.apiKey,
           model: p.model || 'default',
+          maxTokens: Number(p.maxTokens) || undefined,
+          tokenParam: p.tokenParam || undefined,
         };
       });
       if (!cfg.providers.find((p) => p.id === cfg.active)) cfg.active = cfg.providers[0] && cfg.providers[0].id;
     }
     cfg.reviewModel = body.reviewModel || null;
+    if (body.driver !== undefined) cfg.driver = body.driver || null;
     store.saveConfig(cfg);
     send(res, 200, store.maskConfig(cfg));
   }],
@@ -505,11 +523,8 @@ async function handleRefine(req, res) {
   const acc = deltaHandler(res);
   sseStart(res);
   try {
-    const provider = modelCfg();
-    const full = await gateway.chatStream(provider, messages, {
-      onDelta: acc.onDelta,
-      temperature: 0.4,
-    });
+    const adapter = body.adapter && adapters.DEFS[body.adapter] ? body.adapter : null;
+    const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.4, timeoutMs: 900000 });
     const html0 = gateway.extractHtml(full);
     if (!html0) {
       project.chat.push({ role: 'assistant', content: full });
@@ -599,15 +614,20 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
   if (!report.pass) {
-    const provider = modelCfg();
-    const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
-    const fixed = await gateway.chatStream(provider, fixMessages, { temperature: 0.3 });
-    const fixedHtml = gateway.extractHtml(fixed);
-    if (fixedHtml) {
-      html = fixedHtml;
-      rounds = 2;
-      report = await gate.run(html, system);
-      if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
+    try {
+      const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
+      const fixed = await modelTurn(fixMessages, { temperature: 0.3 });
+      const fixedHtml = gateway.extractHtml(fixed);
+      if (fixedHtml) {
+        html = fixedHtml;
+        rounds = 2;
+        report = await gate.run(html, system);
+        if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
+      }
+    } catch (e) {
+      // No API provider configured (adapter-only mode) or fix failed — the
+      // mechanical findings stay advisory; never block delivery on them.
+      if (sseFn) sseFn({ type: 'gate', status: 'fix-skipped', report: { ...report, rounds, why: e.message } });
     }
   }
 
@@ -687,6 +707,23 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   return { html, report: { ...report, rounds }, critique };
 }
 
+/* Run one model turn: through a detected harness CLI (adapter mode) when
+   asked, otherwise through the configured OpenAI-compatible provider. */
+function flattenMessages(messages) {
+  return messages.map((m) => (m.role === 'system' ? m.content : m.content)).join('\n\n');
+}
+
+async function modelTurn(messages, opts = {}) {
+  if (opts.adapter) {
+    const full = await adapters.runAdapter(opts.adapter, flattenMessages(messages), {
+      onDelta: opts.onDelta,
+      timeoutMs: opts.timeoutMs,
+    });
+    return full.stdout;
+  }
+  return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature });
+}
+
 /* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
 async function handleGenerate(req, res) {
   const body = await readBody(req);
@@ -698,23 +735,24 @@ async function handleGenerate(req, res) {
   project.chat.push({ role: 'user', content: body.brief });
   store.saveProject(project);
   const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
-  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId, null, n);
+  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId, null, n, body.adapter);
 }
 
 /* Shared generate pipeline: stream, interview-check, gate, version.
    variants > 1 → run the brief N times; each result lands as its own version
    ("Variant A/B/C") and its own `variant` SSE event, then a final done. */
-async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1) {
+async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1, adapterId = null) {
   const acc = deltaHandler(res);
   sseStart(res);
   try {
-    const provider = modelCfg();
+    const adapter = adapterId && adapters.DEFS[adapterId] ? adapterId : null;
+    if (adapter) sse(res, { type: 'chat', text: `Driving ${adapters.DEFS[adapter].name}…` });
     const variants = [];
     for (let i = 0; i < variantCount; i++) {
       const letter = String.fromCharCode(65 + i);
       const note = variantCount > 1 ? `${brief}\n\n(VARIANT ${letter} of ${variantCount}: make this take visibly DIFFERENT from the others — different layout structure and emphasis, same brief and type.)` : brief;
       const messages = prompt.generateMessages(note, dsId, directionId || project.direction, project.type);
-      const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 + i * 0.15 });
+      const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000 });
       const form = extractForm(full);
       if (form) {
         if (i > 0) continue; // interview only on the first round
@@ -877,6 +915,9 @@ if (require.main === module) {
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`Drafthouse Studio → http://localhost:${PORT}`);
     console.log(`Data dir: ${store.DATA_DIR}`);
+    // Warm adapter detection in the background so the first UI load is fast.
+    adapters.detectAdapters().then((r) => { adapterCache = { adapters: r }; adapterCacheAt = Date.now(); })
+      .catch(() => {});
   });
 }
 

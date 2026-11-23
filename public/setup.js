@@ -112,7 +112,21 @@ async function scan() {
       copy.className = 'ghost harness-copy';
       copy.textContent = 'Copy wiring';
       copy.addEventListener('click', () => { navigator.clipboard.writeText(h.wire); copy.textContent = 'Copied'; });
-      card.append(sum, note, wire, copy);
+      const drive = document.createElement('button');
+      drive.className = 'primary harness-copy';
+      drive.textContent = 'Studio drives this harness';
+      drive.title = 'Generation runs through this CLI — the studio spawns it per brief';
+      drive.addEventListener('click', async () => {
+        try {
+          state.config = await api('/api/config', { driver: h.id });
+          drive.textContent = '✓ Drives generation';
+          updateBadge();
+        } catch (e) { addMsg('error', 'Driver: ' + e.message); }
+      });
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;align-items:center';
+      row.append(drive, copy);
+      card.append(sum, note, wire, row);
       hList.appendChild(card);
     }
   }
