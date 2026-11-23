@@ -157,6 +157,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .iq-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .iq-opts .opt { border: 1px solid var(--outline); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--on-surface); }
 .iq-opts .opt.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
+.iq-opts .opt .swatch { display: inline-flex; gap: 2px; margin-right: 7px; vertical-align: -2px; }
+.iq-opts .opt .swatch i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
 .interview-form input[type="text"], .interview-form textarea { width: 100%; border: 1px solid var(--outline); border-radius: var(--radius-s); background: var(--surface); color: var(--on-surface); padding: 7px 10px; font: inherit; font-size: 14px; }
 .interview-form textarea { min-height: 56px; resize: vertical; }
 .iq-actions { display: flex; gap: 8px; margin-top: 4px; }

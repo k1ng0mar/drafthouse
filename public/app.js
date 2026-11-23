@@ -255,7 +255,19 @@ function renderInterview(questions) {
         b.type = 'button';
         b.className = 'opt' + (opt === q.defaultValue ? ' active' : '');
         b.dataset.v = opt;
-        b.textContent = opt;
+        if (q.swatches && q.swatches[opt]) {
+          const dots = document.createElement('span');
+          dots.className = 'swatch';
+          for (const hex of q.swatches[opt]) {
+            const d = document.createElement('i');
+            d.style.background = hex;
+            dots.appendChild(d);
+          }
+          b.appendChild(dots);
+          b.appendChild(document.createTextNode(opt));
+        } else {
+          b.textContent = opt;
+        }
         b.addEventListener('click', () => {
           if (type === 'radio') opts.querySelectorAll('.opt').forEach((x) => x.classList.toggle('active', x === b));
           else b.classList.toggle('active');

@@ -68,7 +68,7 @@ OpenDesign ships the same procedure as code. Files studied: `apps/daemon/src/pro
 |---|---------|--------|--------|
 | 1 | **Interview flow** (`<question-form>`-style, model-driven, 1–5 questions, defaults, "decide for me", skip) | CD + OD | build now |
 | 2 | **Anti-habit line** in generate prompt (name serif/off-white/warm-accent/left-bars) | CD | build now |
-| 3 | **Direction library** with OKLch token sets + posture cues, surfaced as question choices + `:root` binding | OD | next |
+| 3 | **Direction library** — 7 directions, hex token sets + posture cues, host-owned in the interview with swatches, binds as the visual system + gate reference | OD | **done** |
 | 4 | **Multi-variant generation** (2–3 artboards, mix-and-match follow-ups) | CD | next |
 | 5 | Gate upgrades: one-primary-CTA, hover/focus contrast, orphan lines, accent budget, display≠body font, data-dh-id injection | OD | next |
 | 6 | Refine discipline in prompt: change-only-what's-named, tokens bind every turn, constraints persist | OD | prompt-only, cheap |

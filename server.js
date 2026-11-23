@@ -11,6 +11,7 @@ const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
 const gate = require('./lib/gate');
+const directions = require('./lib/directions');
 
 const PORT = Number(process.env.PORT || 7749);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -250,7 +251,7 @@ async function handleRefine(req, res) {
 
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
   const messages = prompt.refineMessages(
-    project.chat, project.artifact.html, body, project.designSystemId
+    project.chat, project.artifact.html, body, project.designSystemId, project.direction
   );
   const acc = deltaHandler(res);
   sseStart(res);
@@ -337,14 +338,17 @@ function projectForClient(project) {
  * and allow ONE bounded auto-fix round if there are must-fix findings.
  * The artifact the user sees has either passed or carries an honest report.
  */
-async function gateLoop(html, designSystemId, sseFn) {
-  const system = designsystem.get(designSystemId);
+async function gateLoop(html, designSystemId, sseFn, directionId) {
+  const dir = designSystemId ? null : directions.byId(directionId);
+  const system = dir
+    ? { name: dir.label, tokens: dir.tokens, guidance: dir.posture.join('; ') }
+    : designsystem.get(designSystemId);
   let report = await gate.run(html, system);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
   if (!report.pass) {
     const provider = modelCfg();
-    const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId);
+    const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
     const fixed = await gateway.chatStream(provider, fixMessages, { temperature: 0.3 });
     const fixedHtml = gateway.extractHtml(fixed);
     if (fixedHtml) {
@@ -370,8 +374,8 @@ async function handleGenerate(req, res) {
 }
 
 /* Shared generate pipeline: stream, interview-check, gate, version. */
-async function runGenerate(res, project, brief, dsId) {
-  const messages = prompt.generateMessages(brief, dsId);
+async function runGenerate(res, project, brief, dsId, directionId) {
+  const messages = prompt.generateMessages(brief, dsId, directionId || project.direction);
   const acc = deltaHandler(res);
   sseStart(res);
   try {
@@ -380,6 +384,7 @@ async function runGenerate(res, project, brief, dsId) {
     const form = extractForm(full);
     if (form) {
       // Interview turn: the model asked clarifying questions instead of generating.
+      directions.enrichFormQuestions(form.questions);
       project.pendingForm = { brief, questions: form.questions };
       project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
       store.saveProject(project);
@@ -394,7 +399,7 @@ async function runGenerate(res, project, brief, dsId) {
         sse(res, { type: 'chat', text: full, projectId: project.id });
       } else {
         project.pendingForm = null;
-        const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e));
+        const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e), directionId || project.direction);
         const { html, suggestions } = extractSuggestions(gated);
         project.artifact = { html, overrides: { vars: {}, texts: {} } };
         project.gate = report;
@@ -411,24 +416,32 @@ async function runGenerate(res, project, brief, dsId) {
   res.end();
 }
 
-/* The model may emit <dh-form>{json}</dh-form> to interview the user. */
+/* The model may emit <dh-form>{json}</dh-form> to interview the user.
+   Tolerant: some models drop the wrapper tags and emit bare JSON — catch that too. */
 function extractForm(text) {
+  const parse = (raw) => {
+    try { return JSON.parse(raw.trim()); }
+    catch {
+      try { return JSON.parse(raw.trim().replace(/,\s*([}\]])/g, '$1').replace(/'/g, '"')); }
+      catch { return null; }
+    }
+  };
+  const pick = (obj) => {
+    const questions = (obj && obj.questions || []).filter((q) => q && q.id && q.label).slice(0, 5);
+    return questions.length ? { questions } : null;
+  };
   const m = text.match(/<dh-form>\s*([\s\S]*?)<\/dh-form>/i);
-  if (!m) return null;
-  try {
-    const parsed = JSON.parse(m[1].trim());
-    const questions = (parsed.questions || []).filter((q) => q && q.id && q.label).slice(0, 5);
-    if (!questions.length) return null;
-    return { questions };
-  } catch {
-    // Tolerant recovery: trailing commas / single quotes.
-    try {
-      const cleaned = m[1].trim().replace(/,\s*([}\]])/g, '$1').replace(/'/g, '"');
-      const parsed = JSON.parse(cleaned);
-      const questions = (parsed.questions || []).filter((q) => q && q.id && q.label).slice(0, 5);
-      return questions.length ? { questions } : null;
-    } catch { return null; }
+  if (m) { const obj = parse(m[1]); if (obj) return pick(obj); }
+  // Bare-JSON fallback: only when the reply is not an HTML document.
+  if (!/<html[\s>]|<!doctype/i.test(text)) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start && /"questions"/.test(text.slice(start, end + 1))) {
+      const obj = parse(text.slice(start, end + 1));
+      if (obj) return pick(obj);
+    }
   }
+  return null;
 }
 
 /* User answered the interview — resume generation with answers locked in. */
@@ -439,8 +452,13 @@ async function handleAnswers(req, res, params) {
   const { brief, questions } = project.pendingForm;
   project.pendingForm = null;
   const lines = [];
+  let directionId = null;
   for (const q of questions) {
     const a = body.answers && body.answers[q.id];
+    if (q.id === 'direction' || /direction|visual|style|look/i.test(q.id || '')) {
+      const dir = directions.resolve(Array.isArray(a) ? a[0] : a);
+      if (dir && !project.designSystemId) { directionId = dir.id; project.direction = dir.id; }
+    }
     if (a != null && a !== '') lines.push(`- ${q.label}: ${Array.isArray(a) ? a.join(', ') : a}`);
   }
   const answersText = lines.length
@@ -448,7 +466,7 @@ async function handleAnswers(req, res, params) {
     : `${brief}\n\n[form answers]\n- The user chose "decide for me": use your recommended defaults and build.`;
   project.chat.push({ role: 'user', content: lines.length ? answersText : `${brief} (decide for me)` });
   store.saveProject(project);
-  await runGenerate(res, project, answersText, project.designSystemId);
+  await runGenerate(res, project, answersText, project.designSystemId, directionId);
 }
 
 /* ---------------- static + dispatch ---------------- */
