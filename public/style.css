@@ -213,6 +213,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .badge { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .03em; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--outline); color: var(--on-surface-var); }
 .badge.ok { border-color: var(--primary); color: var(--primary); }
 .badge.partial { border-color: #b45309; color: #b45309; }
+.badge.warn { border-color: #b45309; color: #b45309; background: rgba(180,83,9,.08); }
+.harness-warning { font-size: 12.5px; color: #b45309; margin: 2px 0 6px; }
 .harness-note { font-size: 13px; color: var(--on-surface-var); margin: 8px 0 6px; }
 .harness-wire { font-family: var(--font-mono); font-size: 11.5px; background: var(--bg); border: 1px solid var(--outline-var); border-radius: var(--r-sm, 6px); padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 0 0 8px; }
 .harness-copy { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: var(--r-sm, 6px); padding: 4px 10px; font-size: 12px; cursor: pointer; }

@@ -100,11 +100,18 @@ async function scan() {
       const badges = document.createElement('span');
       badges.className = 'harness-badges';
       badges.innerHTML = `<span class="badge">drives editor via MCP</span>`
-        + (h.known ? '' : ` <span class="badge partial" title="${esc(h.evidence)}">discovered</span>`);
+        + (h.known ? '' : ` <span class="badge partial" title="${esc(h.evidence)}">discovered</span>`)
+        + (h.warning ? ` <span class="badge warn" title="${esc(h.warning)}">⚠ plan terms</span>` : '');
       sum.append(nm, badges);
       const note = document.createElement('div');
       note.className = 'harness-note';
       note.textContent = h.note + ' Runs use your own login inside that CLI — that harness\u2019s terms apply.';
+      if (h.warning) {
+        const warn = document.createElement('div');
+        warn.className = 'harness-warning';
+        warn.textContent = '⚠ ' + h.warning;
+        sum.append(warn);
+      }
       const wire = document.createElement('pre');
       wire.className = 'harness-wire';
       wire.textContent = h.wire;

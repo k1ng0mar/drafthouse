@@ -125,7 +125,7 @@ const routes = [
       opencode: { name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', note: 'Its config may reference model endpoints — any found are listed separately below, on their own merits.' },
       codex: { name: 'Codex', bin: 'codex', dir: '.codex', note: 'ChatGPT OAuth — no direct API.' },
       copilot: { name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', note: 'GitHub OAuth — no direct API.' },
-      claude: { name: 'Claude Code', bin: 'claude', dir: '.claude', note: 'OAuth — no direct API.' },
+      claude: { name: 'Claude Code', bin: 'claude', dir: '.claude', note: 'OAuth — no direct API.', warning: 'Consumer plans (Pro/Max) restrict automated use — an API key or Max API credits is the safe path.' },
       gemini: { name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', note: 'OAuth — no direct API.' },
       goose: { name: 'Goose', bin: 'goose', dir: '.config/goose', note: '' },
       aider: { name: 'Aider', bin: 'aider', dir: '.aider', note: '' },
@@ -227,6 +227,7 @@ const routes = [
         driver: true, known: true, marker: marker || null,
         evidence: marker ? `MCP config in ${h.dir}` : 'known harness',
         note: h.note, wire: wireSnippets[id] || `Register as an MCP stdio server: node ${mcpPath}`,
+        warning: h.warning || null,
       });
     }
     for (const [, c] of dirCandidates) {
