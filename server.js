@@ -87,12 +87,50 @@ function deltaHandler(res) {
 const routes = [
   ['GET /api/config', async (req, res) => send(res, 200, store.maskConfig(store.loadConfig()))],
 
-  /* Setup wizard: probe well-known local model endpoints + env-keyed APIs.
-     Provider-agnostic — every hit becomes a standard {baseUrl, apiKey, model}
-     provider the user can accept or ignore. Fast: all probes in parallel. */
+  /* Setup wizard: detect installed agent harnesses (binaries + config dirs)
+     AND probe well-known local model endpoints. Two capability classes:
+     - model source: an OpenAI-compatible endpoint the studio can call
+     - driver: the harness can drive the editor via the studio's MCP server
+     Provider-agnostic — every hit becomes a standard provider entry. */
   ['GET /api/setup/detect', async (req, res) => {
+    const { execFileSync } = require('child_process');
+    const home = os.homedir();
+    const mcpPath = path.join(__dirname, 'mcp-server.js');
+
+    // --- agent harnesses: binary on PATH + config dir ---
+    const HARNESS_DEFS = [
+      { id: 'hermes', name: 'Hermes', bin: 'hermes', dir: '.hermes', source: 'yes', note: 'Runs an OpenAI-compatible router.' },
+      { id: 'pantheon', name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', source: 'needs-key', note: 'Gateway speaks OpenAI-compatible on :18789 — needs its gateway key.' },
+      { id: 'opencode', name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', source: 'config', note: 'Provider endpoints can be read from its config.' },
+      { id: 'codex', name: 'Codex', bin: 'codex', dir: '.codex', source: 'no', note: 'ChatGPT OAuth — no direct API. Drives the editor via MCP.' },
+      { id: 'copilot', name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', source: 'no', note: 'GitHub OAuth — no direct API. Drives the editor via MCP.' },
+      { id: 'claude', name: 'Claude Code', bin: 'claude', dir: '.claude', source: 'no', note: 'OAuth — no direct API. Drives the editor via MCP.' },
+      { id: 'gemini', name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', source: 'no', note: 'OAuth — no direct API. Drives the editor via MCP.' },
+      { id: 'goose', name: 'Goose', bin: 'goose', dir: '.config/goose', source: 'no', note: 'Drives the editor via MCP.' },
+    ];
+    const wireSnippets = {
+      claude: `claude mcp add drafthouse -- node ${mcpPath}`,
+      codex: `[mcp_servers.drafthouse]\ncommand = "node"\nargs = ["${mcpPath}"]  # in ~/.codex/config.toml`,
+      opencode: `"mcp": { "drafthouse": { "type": "local", "command": ["node", "${mcpPath}"] } }  # in ~/.config/opencode/opencode.json`,
+      copilot: `"drafthouse": { "command": "node", "args": ["${mcpPath}"] }  # in ~/.copilot/mcp-config.json`,
+    };
+    const harnesses = HARNESS_DEFS.map((h) => {
+      let bin = null;
+      try { bin = execFileSync('which', [h.bin], { encoding: 'utf8' }).trim(); } catch {}
+      const hasDir = fs.existsSync(path.join(home, h.dir));
+      if (!bin && !hasDir) return null;
+      return {
+        id: h.id, name: h.name,
+        bin: bin || null, configDir: hasDir ? path.join(home, h.dir) : null,
+        modelSource: h.source, note: h.note,
+        wire: wireSnippets[h.id] || `Register as an MCP stdio server: node ${mcpPath}`,
+      };
+    }).filter(Boolean);
+
+    // --- model endpoints: ports + env keys + harness configs ---
     const candidates = [
       { id: 'hermes', name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
+      { id: 'pantheon-gateway', name: 'Pantheon gateway', baseUrl: 'http://127.0.0.1:18789/v1' },
       { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
       { id: 'lmstudio', name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
       { id: 'vllm', name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
@@ -100,6 +138,14 @@ const routes = [
       { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY' },
       { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY' },
     ];
+    // opencode's config may name a usable endpoint
+    try {
+      const oc = JSON.parse(fs.readFileSync(path.join(home, '.config/opencode/opencode.json'), 'utf8'));
+      for (const [pid, p] of Object.entries(oc.provider || {})) {
+        const bu = p.baseURL || (p.options && p.options.baseURL);
+        if (bu) candidates.push({ id: 'opencode-' + pid, name: 'OpenCode · ' + pid, baseUrl: bu, via: 'opencode config' });
+      }
+    } catch {}
     const probe = (c) => (async () => {
       const key = c.envKey ? process.env[c.envKey] : '';
       const headers = key ? { Authorization: 'Bearer ' + key } : {};
@@ -116,16 +162,25 @@ const routes = [
       } catch { return { ...c, status: 'unreachable', models: [] }; }
     })();
     const results = await Promise.all(candidates.map(probe));
-    const found = results.filter((r) => r.status !== 'unreachable');
-    send(res, 200, { found, missing: results.filter((r) => r.status === 'unreachable').map((r) => r.id) });
+    // dedupe by baseUrl — keep the healthiest status (ok > needs-key)
+    const byUrl = new Map();
+    for (const r of results) {
+      if (r.status === 'unreachable') continue;
+      const prev = byUrl.get(r.baseUrl);
+      if (!prev || (prev.status !== 'ok' && r.status === 'ok')) byUrl.set(r.baseUrl, r);
+    }
+    const endpoints = [...byUrl.values()];
+    send(res, 200, { harnesses, endpoints, mcpPath });
   }],
 
-  /* Accept a detected candidate as the active provider. Keys from env stay
-     server-side; the browser never sees them. */
+  /* Accept a detected endpoint as the active provider. Keys from env stay
+     server-side; the browser never sees them. Also accepts a fully-specified
+     provider (baseUrl/name/apiKey) for dynamically-discovered endpoints. */
   ['POST /api/setup/accept', async (req, res) => {
     const body = await readBody(req);
     const candidates = {
       hermes: { name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
+      'pantheon-gateway': { name: 'Pantheon gateway', baseUrl: 'http://127.0.0.1:18789/v1' },
       ollama: { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
       lmstudio: { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
       vllm: { name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
@@ -133,7 +188,7 @@ const routes = [
       openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY' },
       openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY' },
     };
-    const c = candidates[body.id];
+    const c = candidates[body.id] || (body.baseUrl ? { name: body.name || 'Provider', baseUrl: body.baseUrl } : null);
     if (!c) return send(res, 400, { error: 'Unknown candidate' });
     const cfg = store.loadConfig();
     const existing = cfg.providers.find((p) => p.baseUrl === gateway.normalizeBaseUrl(c.baseUrl));

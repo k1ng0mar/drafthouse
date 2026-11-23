@@ -31,22 +31,35 @@ document.querySelectorAll('.setup-choice').forEach((btn) => {
 });
 
 /* ---------- detection ---------- */
+const SOURCE_LABEL = {
+  yes: ['model source', 'ok'],
+  config: ['model source (from its config)', 'ok'],
+  'needs-key': ['model source · needs key', 'partial'],
+  no: ['no direct API', 'muted'],
+};
+
 async function scan() {
-  const list = $('detect-list');
-  list.innerHTML = '<div class="detect-scanning">Probing local endpoints…</div>';
-  let found = [];
+  const list = $('detect-endpoints');
+  const hWrap = $('detect-harness-wrap');
+  const hList = $('detect-harnesses');
+  list.innerHTML = '<div class="detect-scanning">Probing local endpoints & installed harnesses…</div>';
+  hWrap.classList.add('hidden');
+  hList.innerHTML = '';
+  let data = {};
   try {
-    found = (await api('/api/setup/detect')).found || [];
+    data = await api('/api/setup/detect');
   } catch (e) {
     list.innerHTML = '<div class="detect-scan-fail">Scan failed: ' + esc(e.message) + '</div>';
     return;
   }
+
+  /* model endpoints */
+  const endpoints = data.endpoints || [];
   list.innerHTML = '';
-  if (!found.length) {
-    list.innerHTML = '<div class="detect-none">Nothing found on the usual ports. Running something else (Pantheon, a custom router)? Use “Connect an API”.</div>';
-    return;
+  if (!endpoints.length) {
+    list.innerHTML = '<div class="detect-none">No model endpoints found on the usual ports.</div>';
   }
-  for (const c of found) {
+  for (const c of endpoints) {
     const card = document.createElement('div');
     card.className = 'detect-card ' + c.status;
     const head = document.createElement('div');
@@ -59,12 +72,12 @@ async function scan() {
     head.append(name, stat);
     const url = document.createElement('div');
     url.className = 'detect-url';
-    url.textContent = c.baseUrl;
+    url.textContent = c.baseUrl + (c.via ? ` · via ${c.via}` : '');
     card.append(head, url);
     if (c.status === 'ok') {
       const use = document.createElement('button');
       use.className = 'primary detect-use';
-      use.textContent = 'Use this';
+      use.textContent = 'Use as model source';
       use.addEventListener('click', () => acceptDetected(c));
       card.appendChild(use);
     } else {
@@ -79,6 +92,36 @@ async function scan() {
       card.append(keyIn, go);
     }
     list.appendChild(card);
+  }
+
+  /* installed harnesses */
+  const harnesses = data.harnesses || [];
+  if (harnesses.length) {
+    hWrap.classList.remove('hidden');
+    for (const h of harnesses) {
+      const card = document.createElement('details');
+      card.className = 'harness-card';
+      const sum = document.createElement('summary');
+      const nm = document.createElement('strong');
+      nm.textContent = h.name;
+      const badges = document.createElement('span');
+      badges.className = 'harness-badges';
+      const [lbl, cls] = SOURCE_LABEL[h.modelSource] || [h.modelSource, 'muted'];
+      badges.innerHTML = `<span class="badge ${cls}">${lbl}</span><span class="badge">drives editor via MCP</span>`;
+      sum.append(nm, badges);
+      const note = document.createElement('div');
+      note.className = 'harness-note';
+      note.textContent = h.note;
+      const wire = document.createElement('pre');
+      wire.className = 'harness-wire';
+      wire.textContent = h.wire;
+      const copy = document.createElement('button');
+      copy.className = 'ghost harness-copy';
+      copy.textContent = 'Copy wiring';
+      copy.addEventListener('click', () => { navigator.clipboard.writeText(h.wire); copy.textContent = 'Copied'; });
+      card.append(sum, note, wire, copy);
+      hList.appendChild(card);
+    }
   }
 }
 
