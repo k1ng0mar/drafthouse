@@ -62,6 +62,9 @@ const state = {
   selected: null,
   overrides: { vars: {}, texts: {} },
   streaming: false,
+  type: null,          // artifact type id (website, mobile-app, slides…)
+  variants: 1,         // 1 or 3 takes
+  variantHtml: {},     // letter → html for the current variant set
 };
 let runtimeSrc = '';
 fetch('/canvas.js').then((r) => r.text()).then((t) => { runtimeSrc = t; });
@@ -188,6 +191,9 @@ async function runGenStream(path, body, note) {
         state.project.id = evt.projectId;
         note.remove();
         renderInterview(evt.questions);
+      } else if (evt.type === 'variant') {
+        state.variantHtml[evt.letter] = evt.html;
+        renderVariantSwitch(Object.keys(state.variantHtml), evt.letter);
       } else if (evt.type === 'chat') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -200,7 +206,11 @@ async function runGenStream(path, body, note) {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);
         note.remove();
-        addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}. Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
+        if (evt.variants && evt.variants.length > 1) {
+          addMsg('assistant', `${evt.variants.length} takes are ready — compare them with the A/B/C switcher above the canvas. v${evt.version} (variant ${evt.variants[evt.variants.length - 1].letter}) is showing.`, { ver: 'v' + evt.version });
+        } else {
+          addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}. Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
+        }
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
         if (typeof loadHistory === 'function') loadHistory();
         $('clarify').classList.add('hidden');
@@ -219,13 +229,62 @@ async function runGenStream(path, body, note) {
 async function generate(brief) {
   state.streaming = true;
   $('btn-send').disabled = true;
-  const note = addMsg('system-note', 'Listening first — the designer may ask a few questions…');
+  const note = addMsg('system-note', state.variants > 1 ? 'Drafting 3 takes…' : 'Listening first — the designer may ask a few questions…');
   addMsg('user', brief);
   const choices = clarifyChoices();
   const fullBrief = Object.keys(choices).length
     ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
     : brief;
-  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId() }, note);
+  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined }, note);
+}
+
+/* ---------- variant compare: A / B / C switcher ---------- */
+function renderVariantSwitch(letters, active) {
+  const bar = $('variant-switch');
+  bar.classList.remove('hidden');
+  bar.innerHTML = '';
+  for (const l of letters) {
+    const b = document.createElement('button');
+    b.className = 'tool vswitch' + (l === active ? ' active' : '');
+    b.textContent = l;
+    b.title = `Show variant ${l}`;
+    b.addEventListener('click', () => {
+      const html = state.variantHtml[l];
+      if (!html) return;
+      bar.querySelectorAll('.vswitch').forEach((x) => x.classList.toggle('active', x === b));
+      state.project.artifact = { html, overrides: state.overrides };
+      renderArtifact(html, true);
+    });
+    bar.appendChild(b);
+  }
+}
+
+/* ---------- artifact type picker (empty state) ---------- */
+const TYPE_CHIPS = [
+  ['website', 'Website'], ['web-app', 'Web app'], ['mobile-app', 'Mobile app'],
+  ['dashboard', 'Dashboard'], ['slides', 'Slide deck'], ['one-pager', 'One-pager'], ['social', 'Marketing'],
+];
+function renderTypeChips() {
+  const host = document.querySelector('#empty-state');
+  if (!host || host.querySelector('.type-chips')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'type-chips';
+  const label = document.createElement('span');
+  label.className = 'type-chips-label';
+  label.textContent = 'Start with a type, or just describe it';
+  wrap.appendChild(label);
+  for (const [id, name] of TYPE_CHIPS) {
+    const b = document.createElement('button');
+    b.className = 'chip type-chip' + (state.type === id ? ' active' : '');
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      state.type = state.type === id ? null : id;
+      wrap.querySelectorAll('.type-chip').forEach((x) => x.classList.toggle('active', x.textContent === name && state.type === id));
+      $('composer-input').focus();
+    });
+    wrap.appendChild(b);
+  }
+  host.appendChild(wrap);
 }
 
 /* ---------- the interview: model asks, user answers ---------- */
@@ -515,11 +574,18 @@ async function boot() {
     await loadSystems();
     const p = JSON.parse(sessionStorage.getItem('dh-project') || 'null');
     if (p) await openProject(p);
-    else $('clarify').classList.remove('hidden');
+    else { $('clarify').classList.remove('hidden'); renderTypeChips(); }
     updateStageVisibility();
     updateBadge();
   } catch (e) {
     addMsg('error', 'Startup: ' + e.message);
   }
 }
+
+/* Variants toggle: 1 take or 3 takes. */
+$('btn-variants').addEventListener('click', () => {
+  state.variants = state.variants > 1 ? 1 : 3;
+  $('btn-variants').setAttribute('aria-pressed', String(state.variants > 1));
+  $('btn-variants').classList.toggle('active', state.variants > 1);
+});
 boot();

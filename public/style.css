@@ -165,6 +165,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 .iq-actions .btn { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: var(--radius-s); padding: 7px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .iq-actions .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 600; }
 .iq-actions .btn:disabled { opacity: .5; cursor: default; }
+
+/* Artifact type chips (empty state) + variants toggle + A/B/C switcher. */
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; justify-content: center; }
+.type-chips-label { width: 100%; text-align: center; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--on-surface-var); margin-bottom: 2px; }
+.type-chip { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.type-chip:hover { border-color: var(--primary); }
+.type-chip.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
+#btn-variants { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface-var); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+#btn-variants.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
+#variant-switch { margin-left: 8px; }
+#variant-switch .vswitch { min-width: 30px; text-align: center; font-family: var(--font-mono); font-size: 12px; }
 .msg.error .bubble { background: #FCEBEA; border: 1px solid var(--error-cont); color: var(--error); }
 
 /* suggestions */

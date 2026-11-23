@@ -11,6 +11,7 @@ const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
 const gate = require('./lib/gate');
+const types = require('./lib/types');
 const directions = require('./lib/directions');
 
 const PORT = Number(process.env.PORT || 7749);
@@ -251,7 +252,7 @@ async function handleRefine(req, res) {
 
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
   const messages = prompt.refineMessages(
-    project.chat, project.artifact.html, body, project.designSystemId, project.direction
+    project.chat, project.artifact.html, body, project.designSystemId, project.direction, project.type
   );
   const acc = deltaHandler(res);
   sseStart(res);
@@ -361,55 +362,82 @@ async function gateLoop(html, designSystemId, sseFn, directionId) {
   return { html, report: { ...report, rounds } };
 }
 
-/* Streaming generate: SSE to the browser. */
+/* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
 async function handleGenerate(req, res) {
   const body = await readBody(req);
   if (!body.brief) return send(res, 400, { error: 'brief is required' });
   const project = body.projectId
     ? store.loadProject(body.projectId)
     : store.createProject((body.brief || 'Untitled').slice(0, 60), body.designSystemId);
+  if (body.type && types.resolve(body.type)) project.type = types.resolve(body.type).id;
   project.chat.push({ role: 'user', content: body.brief });
   store.saveProject(project);
-  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId);
+  const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
+  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId, null, n);
 }
 
-/* Shared generate pipeline: stream, interview-check, gate, version. */
-async function runGenerate(res, project, brief, dsId, directionId) {
-  const messages = prompt.generateMessages(brief, dsId, directionId || project.direction);
+/* Shared generate pipeline: stream, interview-check, gate, version.
+   variants > 1 → run the brief N times; each result lands as its own version
+   ("Variant A/B/C") and its own `variant` SSE event, then a final done. */
+async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1) {
   const acc = deltaHandler(res);
   sseStart(res);
   try {
     const provider = modelCfg();
-    const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 });
-    const form = extractForm(full);
-    if (form) {
-      // Interview turn: the model asked clarifying questions instead of generating.
-      directions.enrichFormQuestions(form.questions);
-      project.pendingForm = { brief, questions: form.questions };
-      project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
-      store.saveProject(project);
-      sse(res, { type: 'form', questions: form.questions, projectId: project.id });
-      sse(res, { type: 'done', form: true, projectId: project.id });
-    } else {
+    const variants = [];
+    for (let i = 0; i < variantCount; i++) {
+      const letter = String.fromCharCode(65 + i);
+      const note = variantCount > 1 ? `${brief}\n\n(VARIANT ${letter} of ${variantCount}: make this take visibly DIFFERENT from the others — different layout structure and emphasis, same brief and type.)` : brief;
+      const messages = prompt.generateMessages(note, dsId, directionId || project.direction, project.type);
+      const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 + i * 0.15 });
+      const form = extractForm(full);
+      if (form) {
+        if (i > 0) continue; // interview only on the first round
+        // Interview turn: the model asked clarifying questions instead of generating.
+        directions.enrichFormQuestions(form.questions);
+        types.enrichFormQuestions(form.questions);
+        project.pendingForm = { brief, questions: form.questions };
+        project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
+        store.saveProject(project);
+        sse(res, { type: 'form', questions: form.questions, projectId: project.id });
+        sse(res, { type: 'done', form: true, projectId: project.id });
+        res.end();
+        return;
+      }
       const html0 = gateway.extractHtml(full);
       if (!html0) {
+        if (i > 0) continue;
         // Conversational reply (greeting, question, clarification) — not a design.
         project.chat.push({ role: 'assistant', content: full });
         store.saveProject(project);
         sse(res, { type: 'chat', text: full, projectId: project.id });
-      } else {
-        project.pendingForm = null;
-        const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e), directionId || project.direction);
-        const { html, suggestions } = extractSuggestions(gated);
-        project.artifact = { html, overrides: { vars: {}, texts: {} } };
+        res.end();
+        return;
+      }
+      project.pendingForm = null;
+      const dirUsed = directionId || project.direction;
+      const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed);
+      const { html, suggestions } = extractSuggestions(gated);
+      const isCurrent = i === variantCount - 1;
+      // Snapshot BEFORE pushVersion: it requires the artifact to exist.
+      project.artifact = { html, overrides: { vars: {}, texts: {} } };
+      const v = pushVersion(project, variantCount > 1 ? `Variant ${letter} — ${brief.slice(0, 60)}` : brief);
+      if (isCurrent) {
         project.gate = report;
         project.suggestions = suggestions;
-        const v = pushVersion(project, brief);
-        project.chat.push({ role: 'assistant', content: `Generated v${v}.` });
-        store.saveProject(project);
-        sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
+        project.chat.push({ role: 'assistant', content: variantCount > 1 ? `Generated ${variantCount} variants (v${v} is variant ${letter}).` : `Generated v${v}.` });
       }
+      variants.push({ letter, version: v, html, gate: report, suggestions });
+      store.saveProject(project);
+      if (variantCount > 1) sse(res, { type: 'variant', letter, version: v, html, projectId: project.id });
     }
+    const last = variants[variants.length - 1];
+    if (!last) { sse(res, { type: 'error', message: 'No variants generated' }); res.end(); return; }
+    sse(res, {
+      type: 'done', html: last.html, projectId: project.id, gate: last.gate,
+      version: last.version, suggestions: last.suggestions,
+      variants: variantCount > 1 ? variants.map((x) => ({ letter: x.letter, version: x.version })) : undefined,
+    });
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
   }
@@ -455,9 +483,14 @@ async function handleAnswers(req, res, params) {
   let directionId = null;
   for (const q of questions) {
     const a = body.answers && body.answers[q.id];
+    const aVal = Array.isArray(a) ? a[0] : a;
     if (q.id === 'direction' || /direction|visual|style|look/i.test(q.id || '')) {
-      const dir = directions.resolve(Array.isArray(a) ? a[0] : a);
+      const dir = directions.resolve(aVal);
       if (dir && !project.designSystemId) { directionId = dir.id; project.direction = dir.id; }
+    }
+    if (/^(output|type|artifact|kind)$/i.test(q.id || '') || /what should this be|artifact type|output type|type of/i.test(q.label || '')) {
+      const t = types.resolve(aVal);
+      if (t) project.type = t.id;
     }
     if (a != null && a !== '') lines.push(`- ${q.label}: ${Array.isArray(a) ? a.join(', ') : a}`);
   }

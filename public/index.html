@@ -80,6 +80,7 @@
         placeholder="Describe what you want to create…"></textarea>
           <div id="composer-bar">
             <span id="context-chip" class="chip hidden"></span>
+            <button id="btn-variants" class="ghost" title="Generate 3 different takes to compare" aria-pressed="false">3 takes</button>
             <span class="hint">Enter to send</span>
             <button id="btn-send" class="primary">Send</button>
           </div>
@@ -106,6 +107,7 @@
           <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
           <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
         </div>
+        <div id="variant-switch" class="tool-group hidden" role="group" aria-label="Compare variants"></div>
         <span id="gate-status" class="gate-status" title="Drafthouse gate: static + rendered checks"></span>
       </div>
 
