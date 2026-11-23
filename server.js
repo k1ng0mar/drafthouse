@@ -716,21 +716,30 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   let report = await gate.run(html, system);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
-  if (!report.pass) {
+  /* ---- judge loop: act on the verdict, don't just record it ----
+     P0s are retried up to MAX_GATE_ROUNDS total rounds; P1-only failures
+     get one fix round (they are habits, not blockers). If P0s still stand
+     after the loop, the binding block below delivers the design flagged. */
+  const MAX_GATE_ROUNDS = 3;
+  while (rounds < MAX_GATE_ROUNDS) {
+    const hasP0 = report.findings.some((f) => f.severity === 'P0');
+    const hasP1 = report.findings.some((f) => f.severity === 'P1');
+    if (!hasP0 && !hasP1) break;        // clean
+    if (!hasP0 && rounds >= 2) break;   // P1-only: one fix round is enough
     try {
       const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
       const fixed = await modelTurn(fixMessages, { temperature: 0.3 });
       const fixedHtml = gateway.extractHtml(fixed);
-      if (fixedHtml) {
-        html = fixedHtml;
-        rounds = 2;
-        report = await gate.run(html, system);
-        if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
-      }
+      if (!fixedHtml) break;
+      html = fixedHtml;
+      rounds++;
+      report = await gate.run(html, system);
+      if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
     } catch (e) {
       // No API provider configured (adapter-only mode) or fix failed — the
       // mechanical findings stay advisory; never block delivery on them.
       if (sseFn) sseFn({ type: 'gate', status: 'fix-skipped', report: { ...report, rounds, why: e.message } });
+      break;
     }
   }
 
