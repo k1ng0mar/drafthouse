@@ -15,14 +15,18 @@ node server.js            # → http://localhost:7749
 
 No dependencies, no build step. Requires Node 18+.
 
-1. Open the URL. Click **Settings** and add a model provider — any OpenAI-compatible
-   endpoint (`base URL` + `API key` + `model id`). A Hermes router on
-   `127.0.0.1:8015/v1` is auto-detected from `HERMES_CUSTOM_LLM_ROUTER_API_KEY`.
+1. Open the URL. On first run a **setup screen** appears with two doors:
+   **Detected on this machine** — scans for installed agent harnesses and local
+   model endpoints (env keys stay server-side, OAuth credentials are never read);
+   or **Connect an API** — any OpenAI-compatible endpoint (`base URL` + key +
+   model id, plus an optional self-review model).
 2. Optionally click **＋ System** to create a design system (describe the brand, or
    paste your site's CSS and tokens are extracted).
 3. Type a brief — "a one-pager for a solar installation startup" — and watch the
    canvas. Then refine: chat, **Comment** mode (click any element), **Edit text**
    mode (type on the canvas), or the **Sliders**.
+4. Pick a look with the **theme swatches** in the topbar (Folio / Paper / Noir /
+   Slate) — the UI itself is themeable, independent of the design being made.
 
 ## Architecture
 
@@ -37,6 +41,7 @@ lib/directions.js  7 visual directions with deterministic token sets
 lib/types.js     7 artifact types with build contracts
 lib/designsystem.js  design systems: builtin, CSS import, model-generated
 lib/store.js     disk persistence (data/ — projects, systems, config)
+lib/adapters.js  data-spec adapters: the studio drives installed harness CLIs
 mcp-server.js    stdio MCP server so external harnesses can drive the studio
 ```
 
@@ -82,6 +87,22 @@ Tools: `drafthouse_generate`, `drafthouse_refine`, `drafthouse_projects`, `draft
 Because the model gateway speaks plain OpenAI-compatible HTTP, the same studio runs
 on Hermes router, OpenRouter, OpenAI, vLLM, Ollama, LM Studio — no code changes.
 
+## Three doors
+
+1. **Studio uses model endpoints** — any OpenAI-compatible provider, configured in
+   setup or Settings. Keys stay server-side; the browser never sees them.
+2. **A harness drives the studio** — the MCP server (`drafthouse_skill` serves the
+   workflow manual on demand) or the headless REST API. Works from Hermes, Claude
+   Code, Codex, free-pi, anything that speaks MCP or HTTP.
+3. **The studio drives harnesses** — detected harnesses (binary + config sweep,
+   not a hardcoded list) get data-spec adapters (`lib/adapters.js`): the studio
+   spawns the official CLI (`claude -p`, `codex exec`, `opencode run`, …) with the
+   user's own login in a **throwaway sandbox directory** (git-inited, `$PWD`
+   overridden) so a live agent can never touch studio source; the artifact comes
+   back over stdout or as a harvested `design.html`. Harness runs use your own
+   login in that CLI — that harness's terms apply (consumer plans may restrict
+   automated use; an API key is the safe path).
+
 ## Design systems
 
 - **Default** ships builtin (calm editorial).
@@ -104,8 +125,13 @@ on Hermes router, OpenRouter, OpenAI, vLLM, Ollama, LM Studio — no code change
 | `GET/POST/DELETE /api/design-systems` | design systems |
 | `GET /api/projects/:id/export` | final HTML with overrides baked |
 | `POST /api/harness/generate`, `/api/harness/refine` | non-streaming harness API |
+| `GET /api/setup/detect`, `POST /api/setup/accept` | first-run detection / accept |
+| `GET /api/adapters` | installed harness adapters (cached 120s) |
 
 ## Status
 
-v2.0.0 — working core: streaming generation, three refinement paths, sliders,
-design systems (builtin/generated/CSS-import), export, harness REST + MCP.
+v2.0 — interview-first flow, artifact types + variants, streaming generation,
+three refinement paths, sliders, vision self-review, design systems
+(builtin/generated/CSS-import), export, first-run setup with behavioral harness
+detection, adapter mode (studio drives harnesses), four UI themes, harness REST +
+MCP.
