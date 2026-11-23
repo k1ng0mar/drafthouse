@@ -104,7 +104,7 @@ async function scan() {
       sum.append(nm, badges);
       const note = document.createElement('div');
       note.className = 'harness-note';
-      note.textContent = h.note;
+      note.textContent = h.note + ' Runs use your own login inside that CLI — that harness\u2019s terms apply.';
       const wire = document.createElement('pre');
       wire.className = 'harness-wire';
       wire.textContent = h.wire;

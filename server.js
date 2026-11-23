@@ -718,11 +718,21 @@ function flattenMessages(messages) {
 
 async function modelTurn(messages, opts = {}) {
   if (opts.adapter) {
-    const full = await adapters.runAdapter(opts.adapter, flattenMessages(messages), {
+    // Dual-channel delivery: ask for stdout AND a file — agentic CLIs differ
+    // in which they do, and narration sometimes replaces the printout.
+    const flat = flattenMessages(messages) + '\n\nDELIVERY: Your final message must include the complete HTML document in one code block. Also save the exact same document as design.html in the current working directory.';
+    const full = await adapters.runAdapter(opts.adapter, flat, {
       onDelta: opts.onDelta,
       timeoutMs: opts.timeoutMs,
     });
-    return full.stdout;
+    let text = full.stdout;
+    if (!gateway.extractHtml(text) && full.files && full.files.length) {
+      for (const f of full.files) {
+        const fromFile = gateway.extractHtml(f.content);
+        if (fromFile) { text = f.content; break; }
+      }
+    }
+    return text;
   }
   return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature });
 }
