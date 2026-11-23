@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drafthouse — Colour field</title>
+<style>
+  :root {
+    --field: #1d3a4f; --field-deep: #14293a; --ochre: #e3a72f; --wall: #eef0ee;
+    --frame: #ffffff; --ink: #10222e; --dim: #6e8290; --line: rgba(255,255,255,.16);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Zilla Slab", "Roboto Slab", Georgia, serif;
+    background: linear-gradient(168deg, var(--field) 0%, var(--field-deep) 78%);
+    color: var(--wall); font-size: 15px;
+    display: grid; grid-template-rows: auto 1fr;
+  }
+  header { display: flex; align-items: center; padding: 18px 30px 8px; gap: 22px; }
+  .wordmark { font-size: 21px; font-weight: 600; letter-spacing: .01em; }
+  .wordmark b { color: var(--ochre); font-weight: 700; }
+  .show-title { color: var(--dim); font-style: italic; }
+  .right { margin-left: auto; display: flex; gap: 14px; align-items: center; font-size: 13.5px; }
+  .right .sys { border-bottom: 1px solid var(--ochre); padding-bottom: 2px; }
+  .wall-btn {
+    background: var(--ochre); color: #231a05; border: 0; font: 600 13.5px "Zilla Slab";
+    padding: 8px 18px; cursor: pointer; border-radius: 2px;
+  }
+  main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+
+  /* the lectern (chat) */
+  .lectern {
+    display: flex; flex-direction: column; min-height: 0;
+    border-right: 1px solid var(--line); padding: 10px 24px 20px;
+  }
+  .lectern h2 { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); font-weight: 600; margin: 8px 0 14px; }
+  .cards { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .card { line-height: 1.5; }
+  .card .role { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--ochre); font-family: Georgia, serif; }
+  .card.visitor .role { color: var(--dim); }
+  .card p { margin-top: 4px; color: var(--wall); }
+  .card.visitor p { color: #b9c6cd; font-style: italic; }
+  .lectern form { margin-top: 14px; }
+  .lectern textarea {
+    width: 100%; background: rgba(255,255,255,.06); border: 1px solid var(--line);
+    color: var(--wall); font: 15px/1.5 "Zilla Slab", Georgia, serif; padding: 12px;
+    border-radius: 2px; resize: none; outline: none;
+  }
+  .lectern textarea:focus { border-color: var(--ochre); }
+  .lectern .row { display: flex; align-items: center; margin-top: 8px; }
+  .lectern .note { font-size: 12px; color: var(--dim); font-style: italic; }
+
+  /* the gallery wall */
+  .wall { position: relative; min-width: 0; display: flex; align-items: stretch; justify-content: center; padding: 26px 40px 30px; }
+  .frame {
+    flex: 1; max-width: 1060px; background: var(--frame); color: var(--ink);
+    box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 2px 0 rgba(255,255,255,.08) inset;
+    border-radius: 2px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    position: relative;
+  }
+  .plaque {
+    position: absolute; left: -14px; top: 34px; background: var(--ochre); color: #231a05;
+    font: 600 11px Georgia, serif; letter-spacing: .14em; text-transform: uppercase;
+    padding: 6px 14px; border-radius: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  }
+  /* kinetic type: the wordmark letters settle on load */
+  .art { flex: 1; padding: 52px 56px; overflow: hidden; position: relative; }
+  .art .series { font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; color: #7a8b96; }
+  .art h1 { font-size: 52px; line-height: 1.02; letter-spacing: -0.01em; margin: 14px 0 16px; max-width: 16ch; font-weight: 600; }
+  .art h1 .tide { color: #1d6a8c; }
+  .art .lede { color: #45565f; max-width: 46ch; line-height: 1.55; font-size: 16.5px; }
+  .art .cta {
+    display: inline-block; margin-top: 24px; background: var(--ink); color: var(--wall);
+    padding: 12px 26px; font: 600 14px "Zilla Slab"; border-radius: 2px;
+  }
+  .edition { margin-top: 30px; display: flex; gap: 0; border-top: 2px solid var(--ink); }
+  .edition div { padding: 14px 20px 0 0; margin-right: 28px; font-size: 13.5px; color: #45565f; }
+  .edition b { display: block; color: var(--ink); font-size: 16px; }
+  /* the wall label under the frame */
+  .label { display: flex; gap: 26px; padding: 12px 6px 0; font-size: 12.5px; color: var(--dim); }
+  .label .here { color: var(--ochre); }
+  .label .here::before { content: "◆ "; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .lectern { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
+    .wall { padding: 14px; }
+    .art { padding: 30px 24px; }
+    .art h1 { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">Draft<b>house</b></div>
+  <div class="show-title">“Tidepool Coffee”, second sitting</div>
+  <div class="right">
+    <span>hermes · auto</span>
+    <span class="sys">Default system</span>
+    <button class="wall-btn">Export</button>
+  </div>
+</header>
+<main>
+  <section class="lectern">
+    <h2>The conversation</h2>
+    <div class="cards">
+      <div class="card visitor"><span class="role">You</span><p>A one-pager for Tidepool Coffee, small-batch subscription, calm coastal tone. $18 single origin, $29 explorers club.</p></div>
+      <div class="card"><span class="role">Drafthouse</span><p>First sitting is on the wall. I kept one blue, one ochre, and let the headline carry it.</p></div>
+      <div class="card visitor"><span class="role">You</span><p>The headline should feel like early morning, not low tide.</p></div>
+    </div>
+    <form>
+      <textarea rows="3">The headline should feel like early morning, not low tide.</textarea>
+      <div class="row"><span class="note">Enter to send</span><button class="wall-btn" style="margin-left:auto">Send</button></div>
+    </form>
+  </section>
+  <section class="wall">
+    <div class="frame">
+      <div class="plaque">ON CANVAS · DRAFT 2</div>
+      <div class="art">
+        <div class="series">Tidepool Coffee — Monthly Subscription</div>
+        <h1>Roasted on the coast, <span class="tide">shipped the same week</span>.</h1>
+        <p class="lede">Two rotating lots a month from a four-kilo roastery. Tasting notes written by the roaster, not the marketer.</p>
+        <span class="cta">Start a subscription</span>
+        <div class="edition">
+          <div><b>$18 / mo</b>Single origin, 250g</div>
+          <div><b>$29 / mo</b>Explorers club, two bags</div>
+          <div><b>Pause anytime</b>No lock-in</div>
+        </div>
+      </div>
+    </div>
+    <div class="label" style="position:absolute;bottom:8px;left:40px;right:40px">
+      <span class="here">Comment mode</span>
+      <span>Click the work to leave a note</span>
+      <span style="margin-left:auto">Edit text · Sliders · Export</span>
+    </div>
+  </section>
+</main>
+</body>
+</html>

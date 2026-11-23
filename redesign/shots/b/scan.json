@@ -1,0 +1,160 @@
+[
+  {
+    "w": 390,
+    "fails": [
+      "Text under 11px: 10.5px \"YOU\"; 10.5px \"DRAFTING\"; 10.5px \"YOU\"; 10.5px \"DRAFT\"",
+      "Contrast below WCAG AA: 4.42:1 11px \"SMALL-BATCH · MONTHLY\"",
+      "Control label wraps onto two lines: \"Default system ▾\". Give it room or shorten it.",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: IBM Plex Sans. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "4 text elements at 11px: 11.5px \"HERMES · AUTO\"; 11px \"CONSOLE\"; 11.5px \"↩ SEND · ⇧↩ NEWLINE\"",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "IBM Plex Sans": "84%",
+        "IBM Plex Mono": "16%"
+      },
+      "sizes": [
+        27,
+        15.5,
+        15,
+        14,
+        13.5,
+        13,
+        12.5,
+        12,
+        11.5,
+        11,
+        10.5
+      ],
+      "body": 14.8,
+      "hues": [
+        30
+      ],
+      "boxes": 5,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 768,
+    "fails": [
+      "Text under 11px: 10.5px \"YOU\"; 10.5px \"DRAFTING\"; 10.5px \"YOU\"; 10.5px \"DRAFT\"",
+      "Contrast below WCAG AA: 4.42:1 11px \"SMALL-BATCH · MONTHLY\"",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: IBM Plex Sans. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "4 text elements at 11px: 11.5px \"HERMES · AUTO\"; 11px \"CONSOLE\"; 11.5px \"↩ SEND · ⇧↩ NEWLINE\"",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "IBM Plex Sans": "84%",
+        "IBM Plex Mono": "16%"
+      },
+      "sizes": [
+        27,
+        15.5,
+        15,
+        14,
+        13.5,
+        13,
+        12.5,
+        12,
+        11.5,
+        11,
+        10.5
+      ],
+      "body": 14.8,
+      "hues": [
+        30
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1280,
+    "fails": [
+      "Text under 11px: 10.5px \"YOU\"; 10.5px \"DRAFTING\"; 10.5px \"YOU\"; 10.5px \"DRAFT\"",
+      "Contrast below WCAG AA: 4.42:1 11px \"SMALL-BATCH · MONTHLY\"",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: IBM Plex Sans. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "4 text elements at 11px: 11.5px \"HERMES · AUTO\"; 11px \"CONSOLE\"; 11.5px \"↩ SEND · ⇧↩ NEWLINE\"",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "IBM Plex Sans": "84%",
+        "IBM Plex Mono": "16%"
+      },
+      "sizes": [
+        40,
+        15.5,
+        15,
+        14,
+        13.5,
+        13,
+        12.5,
+        12,
+        11.5,
+        11,
+        10.5
+      ],
+      "body": 14.8,
+      "hues": [
+        30
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1440,
+    "fails": [
+      "Text under 11px: 10.5px \"YOU\"; 10.5px \"DRAFTING\"; 10.5px \"YOU\"; 10.5px \"DRAFT\"",
+      "Contrast below WCAG AA: 4.42:1 11px \"SMALL-BATCH · MONTHLY\"",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: IBM Plex Sans. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "4 text elements at 11px: 11.5px \"HERMES · AUTO\"; 11px \"CONSOLE\"; 11.5px \"↩ SEND · ⇧↩ NEWLINE\"",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "IBM Plex Sans": "84%",
+        "IBM Plex Mono": "16%"
+      },
+      "sizes": [
+        40,
+        15.5,
+        15,
+        14,
+        13.5,
+        13,
+        12.5,
+        12,
+        11.5,
+        11,
+        10.5
+      ],
+      "body": 14.8,
+      "hues": [
+        30
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0,
+      "focusStops": 4
+    }
+  }
+]

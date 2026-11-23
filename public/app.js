@@ -117,6 +117,11 @@ async function generate(brief) {
         note.textContent = `Drafting… ${acc.length.toLocaleString()} chars`;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
+      } else if (evt.type === 'chat') {
+        state.project = state.project || { id: evt.projectId };
+        state.project.id = evt.projectId;
+        note.remove();
+        addMsg('assistant', evt.text);
       } else if (evt.type === 'done') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -157,6 +162,9 @@ async function refine(payload, userText) {
         acc = evt.text;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
+      } else if (evt.type === 'chat') {
+        note.remove();
+        addMsg('assistant', evt.text);
       } else if (evt.type === 'done') {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);

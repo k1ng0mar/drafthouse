@@ -237,14 +237,19 @@ async function handleRefine(req, res) {
       temperature: 0.4,
     });
     const html = gateway.extractHtml(full);
-    if (!html) throw new Error('Model returned no HTML document.');
-    project.artifact = {
-      html,
-      overrides: mergeOverrides(project.artifact.overrides, body.overrides),
-    };
-    project.chat.push({ role: 'assistant', content: 'Updated the design.' });
-    store.saveProject(project);
-    sse(res, { type: 'done', html, projectId: project.id });
+    if (!html) {
+      project.chat.push({ role: 'assistant', content: full });
+      store.saveProject(project);
+      sse(res, { type: 'chat', text: full, projectId: project.id });
+    } else {
+      project.artifact = {
+        html,
+        overrides: mergeOverrides(project.artifact.overrides, body.overrides),
+      };
+      project.chat.push({ role: 'assistant', content: 'Updated the design.' });
+      store.saveProject(project);
+      sse(res, { type: 'done', html, projectId: project.id });
+    }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
   }
@@ -291,11 +296,17 @@ async function handleGenerate(req, res) {
     const provider = modelCfg();
     const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 });
     const html = gateway.extractHtml(full);
-    if (!html) throw new Error('Model returned no HTML document.');
-    project.artifact = { html, overrides: { vars: {}, texts: {} } };
-    project.chat.push({ role: 'assistant', content: 'Generated the first version.' });
-    store.saveProject(project);
-    sse(res, { type: 'done', html, projectId: project.id });
+    if (!html) {
+      // Conversational reply (greeting, question, clarification) — not a design.
+      project.chat.push({ role: 'assistant', content: full });
+      store.saveProject(project);
+      sse(res, { type: 'chat', text: full, projectId: project.id });
+    } else {
+      project.artifact = { html, overrides: { vars: {}, texts: {} } };
+      project.chat.push({ role: 'assistant', content: 'Generated the first version.' });
+      store.saveProject(project);
+      sse(res, { type: 'done', html, projectId: project.id });
+    }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
   }

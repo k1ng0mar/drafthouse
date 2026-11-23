@@ -1,0 +1,152 @@
+[
+  {
+    "w": 390,
+    "fails": [
+      "Page scrolls sideways at 441px (content 441px wide). Sticking out: <span> 38px wide, right edge at 413 \"Export ▾\"; <h2> 441px wide, right edge at 441 \"Margin notes\"; <div.thread> 441px wide, right edge at 441 \"YouA one-pager for Tidep\". Often 100vw, a fixed width, or an unwrapped long word.",
+      "Text overlapping text: \"where it grew\" / \"headline sits too low — raise \"; \"Coffee that tastes like .\" / \"headline sits too low — raise \"",
+      "Text running off the viewport: \"Export ▾\"; \"Send\"; \"Comment · Edit text · Sliders\"",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words.",
+      "Text over an image or gradient fails contrast on part of its ground (3.19:1, needs 4.5): \"First proof is on the table. I kept the \". Add a scrim, move it, or change the ink."
+    ],
+    "warns": [
+      "3 em dashes in visible copy. A period or colon usually reads cleaner.",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Newsreader": "55%",
+        "Archivo": "45%"
+      },
+      "sizes": [
+        30,
+        20,
+        17,
+        16.5,
+        16,
+        15,
+        14,
+        13,
+        12.5,
+        12,
+        11
+      ],
+      "body": 17,
+      "hues": [
+        0
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 768,
+    "fails": [
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "3 em dashes in visible copy. A period or colon usually reads cleaner.",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Newsreader": "55%",
+        "Archivo": "45%"
+      },
+      "sizes": [
+        30,
+        20,
+        17,
+        16.5,
+        16,
+        15,
+        14,
+        13,
+        12.5,
+        12,
+        11
+      ],
+      "body": 17,
+      "hues": [
+        0
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1280,
+    "fails": [
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "3 em dashes in visible copy. A period or colon usually reads cleaner.",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Newsreader": "55%",
+        "Archivo": "45%"
+      },
+      "sizes": [
+        44,
+        20,
+        17,
+        16.5,
+        16,
+        15,
+        14,
+        13,
+        12.5,
+        12,
+        11
+      ],
+      "body": 17,
+      "hues": [
+        0
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1440,
+    "fails": [
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words.",
+      "1 of 2 keyboard stops show no visible focus: \"Make the headline less nautica\". Keyboard users cannot see where they are."
+    ],
+    "warns": [
+      "3 em dashes in visible copy. A period or colon usually reads cleaner.",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Newsreader": "55%",
+        "Archivo": "45%"
+      },
+      "sizes": [
+        44,
+        20,
+        17,
+        16.5,
+        16,
+        15,
+        14,
+        13,
+        12.5,
+        12,
+        11
+      ],
+      "body": 17,
+      "hues": [
+        0
+      ],
+      "boxes": 3,
+      "cardGrids": 0,
+      "defaultIcons": 0,
+      "focusStops": 2
+    }
+  }
+]

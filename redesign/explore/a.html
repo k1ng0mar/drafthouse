@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drafthouse — Proof bench</title>
+<style>
+  :root {
+    --sheet: #f7f8f6; --bench: #e9ebe6; --ink: #1c2420; --faded: #5c6660;
+    --rule: #c9cdc4; --red: #c22a1e; --tape: rgba(222,205,150,.55);
+    --note-font: "Newsreader", Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Archivo", "Helvetica Neue", sans-serif;
+    background: var(--bench); color: var(--ink);
+    display: grid; grid-template-rows: auto 1fr; font-size: 15px;
+  }
+  /* masthead like a job ticket */
+  header {
+    display: flex; align-items: baseline; gap: 20px;
+    padding: 14px 28px 10px; border-bottom: 2px solid var(--ink);
+  }
+  .wordmark { font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
+  .wordmark span { color: var(--red); }
+  .job {
+    font-family: var(--note-font); font-style: italic; color: var(--faded); font-size: 15px;
+  }
+  .ticket { margin-left: auto; display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
+  .ticket b { font-weight: 600; }
+  .ticket .model::before { content: "◈ "; color: var(--red); }
+  main { display: grid; grid-template-columns: 360px 1fr; min-height: 0; }
+
+  /* margin notes column */
+  .notes {
+    border-right: 1px solid var(--rule); display: flex; flex-direction: column;
+    background: linear-gradient(90deg, var(--bench) 0, var(--sheet) 24px);
+    min-height: 0;
+  }
+  .notes h2 {
+    font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--faded); padding: 16px 20px 8px; font-weight: 600;
+  }
+  .thread { flex: 1; overflow-y: auto; padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .brief {
+    font-family: var(--note-font); font-size: 16.5px; line-height: 1.45;
+    border-left: 3px solid var(--ink); padding-left: 12px;
+  }
+  .brief .who { font-family: "Archivo"; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--faded); display: block; margin-bottom: 3px; font-style: normal; }
+  .reply {
+    font-family: var(--note-font); font-size: 15px; color: var(--faded); line-height: 1.4;
+    padding-left: 15px;
+  }
+  .proofmark {
+    font-size: 13px; color: var(--red); padding-left: 15px;
+    display: flex; gap: 8px; align-items: baseline;
+  }
+  .proofmark::before { content: "✎"; }
+  .composer { border-top: 1px solid var(--rule); padding: 14px 20px 16px; }
+  .composer textarea {
+    width: 100%; border: 0; border-bottom: 2px solid var(--ink); background: transparent;
+    font-family: var(--note-font); font-size: 16px; resize: none; padding: 4px 0 8px; outline: none;
+  }
+  .composer .row { display: flex; align-items: center; margin-top: 10px; gap: 10px; }
+  .send {
+    margin-left: auto; background: var(--ink); color: var(--sheet); border: 0;
+    font: 600 13px "Archivo"; letter-spacing: .06em; text-transform: uppercase;
+    padding: 9px 18px; cursor: pointer;
+  }
+  .send:hover { background: var(--red); }
+
+  /* the light table */
+  .bench { position: relative; padding: 34px; min-width: 0; display: flex; flex-direction: column; }
+  .bench::before { /* light table glow under the sheet */
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 62% 42%, #ffffff 0%, transparent 62%);
+    opacity: .5;
+  }
+  .sheet {
+    position: relative; flex: 1; background: #ffffff;
+    border: 1px solid var(--rule);
+    box-shadow: 0 1px 0 rgba(28,36,32,.06), 0 14px 34px rgba(28,36,32,.13);
+    min-height: 0; display: flex; flex-direction: column;
+  }
+  /* crop marks, drawn */
+  .marks { position: absolute; inset: -14px; pointer-events: none; }
+  .marks i { position: absolute; width: 22px; height: 22px; }
+  .marks i::before, .marks i::after { content: ""; position: absolute; background: var(--ink); }
+  .marks i::before { width: 100%; height: 1.5px; }
+  .marks i::after { width: 1.5px; height: 100%; }
+  .marks i:nth-child(1) { top: 0; left: 0; }   .marks i:nth-child(1)::before { top: 0; } .marks i:nth-child(1)::after { left: 0; }
+  .marks i:nth-child(2) { top: 0; right: 0; }  .marks i:nth-child(2)::before { top: 0; right: 0; } .marks i:nth-child(2)::after { right: 0; }
+  .marks i:nth-child(3) { bottom: 0; left: 0; } .marks i:nth-child(3)::before { bottom: 0; } .marks i:nth-child(3)::after { left: 0; }
+  .marks i:nth-child(4) { bottom: 0; right: 0; } .marks i:nth-child(4)::before { bottom: 0; right: 0; } .marks i:nth-child(4)::after { right: 0; }
+  /* drawn crop-mark animation */
+  .marks i::before, .marks i::after { animation: draw 900ms cubic-bezier(.6,0,.2,1) both; }
+  .marks i:nth-child(2)::before, .marks i:nth-child(2)::after { animation-delay: 120ms; }
+  .marks i:nth-child(3)::before, .marks i:nth-child(3)::after { animation-delay: 240ms; }
+  .marks i:nth-child(4)::before, .marks i:nth-child(4)::after { animation-delay: 360ms; }
+  @keyframes draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .marks i::after { transform-origin: top; animation-name: drawY; }
+  @keyframes drawY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .marks i::before, .marks i::after { animation: none; } }
+
+  /* the artifact under proof — a real sample design, not a placeholder card */
+  .proof { flex: 1; padding: 44px 48px; overflow: hidden; }
+  .proof .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--faded); }
+  .proof h1 { font-size: 44px; line-height: 1.04; letter-spacing: -0.02em; margin: 10px 0 14px; max-width: 15ch; }
+  .proof h1 em { font-style: normal; color: var(--red); }
+  .proof p.lede { font-family: var(--note-font); font-size: 17px; color: var(--faded); max-width: 46ch; line-height: 1.5; }
+  .proof .cta {
+    display: inline-block; margin-top: 22px; background: var(--ink); color: var(--sheet);
+    padding: 12px 26px; font: 600 14px "Archivo"; letter-spacing: .04em;
+  }
+  .plate { margin-top: 30px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .plate div { background: #fff; padding: 14px 16px; font-size: 13px; }
+  .plate b { display: block; font-size: 15px; }
+  /* red proofing annotations over the artifact */
+  .annotation { position: absolute; font-family: var(--note-font); font-style: italic; color: var(--red); font-size: 15px; }
+  .annotation.a1 { top: 96px; right: 60px; }
+  .annotation.a2 { bottom: 120px; left: 48px; }
+  .annotation::before { content: ""; display: inline-block; width: 26px; border-top: 1.5px solid var(--red); margin-right: 6px; vertical-align: middle; }
+  .statusline {
+    position: relative; display: flex; gap: 18px; align-items: baseline;
+    padding: 10px 4px 0; font-size: 12.5px; color: var(--faded);
+  }
+  .statusline .live { color: var(--red); font-weight: 600; }
+  .statusline .live::before { content: "● "; animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .statusline .live::before { animation: none; } }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .notes { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 40vh; }
+    .bench { padding: 18px; }
+    .proof { padding: 26px 22px; }
+    .proof h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">DRAFT<span>HOUSE</span></div>
+  <div class="job">Tidepool Coffee — one-pager, second proof</div>
+  <div class="ticket">
+    <span class="model">hermes-router · auto</span>
+    <b>Default system</b>
+    <span>Export ▾</span>
+  </div>
+</header>
+<main>
+  <section class="notes">
+    <h2>Margin notes</h2>
+    <div class="thread">
+      <div class="brief"><span class="who">You</span>A one-pager for Tidepool Coffee, a small-batch subscription. Calm coastal tone. Two plans: $18 single origin, $29 explorers club.</div>
+      <div class="reply">First proof is on the table. I kept the palette to ink, fog grey and one red for actions.</div>
+      <div class="proofmark">Make the headline less nautical, more morning</div>
+    </div>
+    <div class="composer">
+      <textarea rows="2" placeholder="Write on the proof…">Make the headline less nautical, more morning</textarea>
+      <div class="row"><span style="font-size:12px;color:var(--faded)">↩ to send</span><button class="send">Send</button></div>
+    </div>
+  </section>
+  <section class="bench">
+    <div class="sheet">
+      <div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="proof">
+        <div class="kicker">Small-batch · Delivered monthly</div>
+        <h1>Coffee that tastes like <em>where it grew</em>.</h1>
+        <p class="lede">Two rotating lots a month, roasted the week they ship, with tasting notes written by the roaster — not the marketer.</p>
+        <span class="cta">Start a subscription</span>
+        <div class="plate">
+          <div><b>$18 / mo</b>Single origin. One 250g bag.</div>
+          <div><b>$29 / mo</b>Explorers club. Two bags + notes.</div>
+          <div><b>Pause anytime</b>No accounts, no lock-in.</div>
+        </div>
+      </div>
+      <div class="annotation a1">headline sits too low — raise 12px</div>
+      <div class="annotation a2">CTA: red, not ink?</div>
+    </div>
+    <div class="statusline">
+      <span class="live">Proofing</span>
+      <span>2 comments applied</span>
+      <span style="margin-left:auto">Comment · Edit text · Sliders</span>
+    </div>
+  </section>
+</main>
+</body>
+</html>
