@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drafthouse Studio</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">◆ Drafthouse</div>
+    <input id="project-name" title="Project name" value="Untitled design">
+    <div class="top-controls">
+      <label class="field">
+        <span>Design system</span>
+        <select id="design-system"></select>
+      </label>
+      <button id="btn-new-system" class="ghost" title="Create or import a design system">＋ System</button>
+      <span class="spacer"></span>
+      <span id="model-badge" class="badge" title="Active model provider">—</span>
+      <button id="btn-settings" class="ghost">Settings</button>
+      <button id="btn-export" class="primary">Export</button>
+    </div>
+  </header>
+
+  <main id="workspace">
+    <section id="chat-panel">
+      <div id="chat-log"></div>
+      <div id="composer">
+        <textarea id="composer-input" rows="3"
+          placeholder="Describe what you want to build…"></textarea>
+        <div id="composer-bar">
+          <span id="context-chip" class="chip hidden"></span>
+          <span class="spacer"></span>
+          <button id="btn-send" class="primary">Build it</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="canvas-panel">
+      <div id="canvas-toolbar">
+        <button id="mode-view" class="tool active" title="Interact with the design">View</button>
+        <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
+        <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
+        <span class="sep"></span>
+        <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
+        <span id="canvas-status" class="status"></span>
+      </div>
+      <div id="canvas-frame-wrap">
+        <iframe id="canvas" sandbox="allow-scripts allow-same-origin"></iframe>
+        <div id="empty-state">
+          <h2>Nothing on the canvas yet</h2>
+          <p>Describe what you want in the chat — a one-pager, a landing page,<br>
+             an app mockup — and it will appear here, streamed live.</p>
+        </div>
+      </div>
+      <div id="sliders" class="hidden">
+        <label>Text size <input type="range" id="sl-font" min="70" max="140" value="100"><span id="sl-font-v">100%</span></label>
+        <label>Color mood <input type="range" id="sl-hue" min="-60" max="60" value="0"><span id="sl-hue-v">0°</span></label>
+        <label>Corner radius <input type="range" id="sl-radius" min="0" max="40" value="-1"><span id="sl-radius-v">design</span></label>
+        <label>Content width <input type="range" id="sl-width" min="40" max="160" value="-1"><span id="sl-width-v">design</span></label>
+        <button id="sl-reset" class="ghost">Reset</button>
+      </div>
+      <div id="comment-box" class="hidden">
+        <div class="comment-target" id="comment-target"></div>
+        <textarea id="comment-input" rows="2" placeholder="What should change on this element?"></textarea>
+        <div class="comment-actions">
+          <button id="comment-cancel" class="ghost">Cancel</button>
+          <button id="comment-send" class="primary">Apply</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings-dialog">
+    <h2>Model providers</h2>
+    <p class="hint">Any OpenAI-compatible endpoint works: Hermes router, OpenRouter, OpenAI, vLLM, Ollama…</p>
+    <div id="provider-list"></div>
+    <button id="btn-add-provider" class="ghost">＋ Add provider</button>
+    <div class="dialog-actions">
+      <button id="settings-cancel" class="ghost">Cancel</button>
+      <button id="settings-save" class="primary">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="system-dialog">
+    <h2>New design system</h2>
+    <div class="tabs">
+      <button class="tab active" data-tab="describe">Describe it</button>
+      <button class="tab" data-tab="import">Import CSS</button>
+    </div>
+    <div id="tab-describe">
+      <input id="ds-name" placeholder="System name (e.g. Acme Brand)">
+      <textarea id="ds-desc" rows="4" placeholder="Describe the brand: personality, colors, typography, vibe…"></textarea>
+      <button id="ds-generate" class="primary">Generate with model</button>
+    </div>
+    <div id="tab-import" class="hidden">
+      <input id="ds-css-name" placeholder="System name">
+      <textarea id="ds-css" rows="6" placeholder="Paste CSS here (from your site, a style guide, a component library…)"></textarea>
+      <button id="ds-import" class="primary">Import &amp; extract tokens</button>
+    </div>
+    <div class="dialog-actions">
+      <button id="system-close" class="ghost">Close</button>
+    </div>
+  </dialog>
+
+<script src="/app.js"></script>
+<script src="/settings.js"></script>
+</body>
+</html>
