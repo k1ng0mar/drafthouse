@@ -84,9 +84,9 @@ function renderSteps(note, steps) {
   note.appendChild(wrap);
 }
 function genSteps(phase) {
-  // phase: 'listening' | 'designing' | 'gate' | 'fixing'
-  const order = ['Interview', 'Design', 'Gate', 'Canvas'];
-  const idx = { listening: 0, designing: 1, gate: 2, fixing: 2 }[phase];
+  // phase: 'listening' | 'designing' | 'gate' | 'fixing' | 'critic'
+  const order = ['Interview', 'Design', 'Gate', 'Critique', 'Canvas'];
+  const idx = { listening: 0, designing: 1, gate: 2, fixing: 2, critic: 3 }[phase];
   return order.map((label, i) => [label, i < idx ? 'done' : i === idx ? 'active' : 'todo']);
 }
 function addMsg(cls, text, opts = {}) {
@@ -204,7 +204,9 @@ async function runGenStream(path, body, note) {
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
-        renderSteps(note, genSteps(evt.status === 'fixed' ? 'fixing' : 'gate'));
+        renderSteps(note, genSteps(evt.status === 'critic' ? 'critic' : evt.status === 'fixed' ? 'fixing' : 'gate'));
+      } else if (evt.type === 'critic') {
+        renderSteps(note, genSteps('critic'));
       } else if (evt.type === 'form') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -226,9 +228,9 @@ async function runGenStream(path, body, note) {
         renderArtifact(evt.html, true);
         note.remove();
         if (evt.variants && evt.variants.length > 1) {
-          addMsg('assistant', `${evt.variants.length} takes are ready — compare them with the A/B/C switcher above the canvas. v${evt.version} (variant ${evt.variants[evt.variants.length - 1].letter}) is showing.`, { ver: 'v' + evt.version });
+          addMsg('assistant', `${evt.variants.length} takes are ready — compare them with the A/B/C switcher above the canvas. v${evt.version} (variant ${evt.variants[evt.variants.length - 1].letter}) is showing.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
         } else {
-          addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}. Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
+          addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}.${criticLine(evt.critic)} Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
         }
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
         if (typeof loadHistory === 'function') loadHistory();
@@ -259,6 +261,12 @@ async function generate(brief) {
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
+function criticLine(c) {
+  if (!c || c.verdict === 'skip') return '';
+  if (c.verdict === 'ship') return ` Self-review: shipped — “${c.summary}”`;
+  const p0 = (c.issues || []).filter((i) => i.severity === 'P0').length;
+  return ` Self-review ${c.applied ? 'applied a polish round' : 'flagged'}: ${p0} must-fix, ${(c.issues || []).length - p0} notes — “${c.summary}”`;
+}
 function renderVariantSwitch(letters, active) {
   const bar = $('variant-switch');
   bar.classList.remove('hidden');
@@ -443,7 +451,7 @@ async function refine(payload, userText) {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);
         note.remove();
-        addMsg('assistant', `Updated to v${evt.version}.`, { ver: 'v' + evt.version });
+        addMsg('assistant', `Updated to v${evt.version}.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
         // The refined result is its own artifact — the old A/B set no longer applies.
         state.variantHtml = {};
         const sw = $('variant-switch');
@@ -583,6 +591,14 @@ async function openProject(p) {
   }
   setGateStatus(state.project.gate);
   if (state.project.suggestions && typeof renderSuggestions === 'function') renderSuggestions(state.project.suggestions);
+  // Mid-interview reload: re-render the pending questions so the flow survives.
+  if (state.project.pendingForm && state.project.pendingForm.questions) {
+    renderInterview(state.project.pendingForm.questions);
+  }
+  if (!state.project.artifact || !state.project.artifact.html) {
+    $('clarify').classList.remove('hidden');
+    renderTypeChips();
+  }
 }
 
 $('project-name').addEventListener('change', async () => {

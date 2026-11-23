@@ -11,6 +11,7 @@ const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
 const gate = require('./lib/gate');
+const critic = require('./lib/critic');
 const types = require('./lib/types');
 const directions = require('./lib/directions');
 
@@ -216,16 +217,17 @@ const routes = [
       const raw = await gateway.chat(modelCfg(), messages, { temperature: 0.7 });
       const html0 = gateway.extractHtml(raw);
       if (!html0) return send(res, 502, { error: 'Model returned no HTML document' });
-      const { html: gated, report } = await gateLoop(html0, body.designSystemId);
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, body.designSystemId, null, null, body.brief);
       const { html, suggestions } = extractSuggestions(gated);
       const project = store.createProject(body.name || body.brief.slice(0, 60), body.designSystemId);
       project.chat.push({ role: 'user', content: body.brief });
       project.artifact = { html, overrides: { vars: {}, texts: {} } };
       project.gate = report;
+      project.critic = criticReport;
       project.suggestions = suggestions;
       pushVersion(project, body.brief);
       store.saveProject(project);
-      send(res, 200, { projectId: project.id, html, gate: report, suggestions });
+      send(res, 200, { projectId: project.id, html, gate: report, critic: criticReport, suggestions });
     } catch (e) { send(res, 502, { error: e.message }); }
   }],
 
@@ -270,18 +272,19 @@ async function handleRefine(req, res) {
       store.saveProject(project);
       sse(res, { type: 'chat', text: full, projectId: project.id });
     } else {
-      const { html: gated, report } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e));
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '');
       const { html, suggestions } = extractSuggestions(gated);
       project.artifact = {
         html,
         overrides: mergeOverrides(project.artifact.overrides, body.overrides),
       };
       project.gate = report;
+      project.critic = criticReport;
       project.suggestions = suggestions;
       const v = pushVersion(project, body.comment || body.text || body.instruction || 'refinement');
       project.chat.push({ role: 'assistant', content: `Updated to v${v}.` });
       store.saveProject(project);
-      sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
+      sse(res, { type: 'done', html, projectId: project.id, gate: report, critic: criticReport, version: v, suggestions });
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
@@ -341,7 +344,9 @@ function projectForClient(project) {
  * and allow ONE bounded auto-fix round if there are must-fix findings.
  * The artifact the user sees has either passed or carries an honest report.
  */
-async function gateLoop(html, designSystemId, sseFn, directionId) {
+/* Self-review: after the mechanical gate, a critic pass judges taste.
+   verdict "fix" with P0s → one bounded polish round → re-check mechanics. */
+async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   const dir = designSystemId ? null : directions.byId(directionId);
   const system = dir
     ? { name: dir.label, tokens: dir.tokens, guidance: dir.posture.join('; ') }
@@ -361,7 +366,57 @@ async function gateLoop(html, designSystemId, sseFn, directionId) {
       if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
     }
   }
-  return { html, report: { ...report, rounds } };
+
+  /* ---- critic pass (self-review) ---- */
+  let critique = null;
+  try {
+    if (sseFn) sseFn({ type: 'gate', status: 'critic' });
+    const messages = critic.criticMessages(html, brief, report);
+    const raw = await gateway.chat(modelCfg(), messages, { temperature: 0.2 });
+    critique = critic.parseCritic(raw);
+    if (critique) {
+      critique.rounds = 1;
+      if (sseFn) sseFn({ type: 'critic', report: critique });
+      const p0s = critique.issues.filter((i) => i.severity === 'P0');
+      if (critique.verdict === 'fix' && p0s.length) {
+        const systemBlockText = dir ? directions.toPromptText(dir) : `Design system: ${system.name}`;
+        const fixMsgs = critic.criticFixMessages(html, critique, brief, systemBlockText);
+        const fixed = await gateway.chatStream(modelCfg(), fixMsgs, { temperature: 0.3 });
+        const fixedHtml = gateway.extractHtml(fixed);
+        if (fixedHtml) {
+          const preCriticHtml = html;
+          html = fixedHtml;
+          // Re-check mechanics so the polish pass can't regress the gate —
+          // and SAY SO: the UI must see the final mechanical state.
+          report = await gate.run(html, system);
+          if (!report.pass && report.findings.some((f) => f.severity === 'P0')) {
+            // Polish regressed mechanics: one specialized gate-fix round,
+            // then revert to the pre-critic html if it still fails.
+            const fixMsgs = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
+            const fixed2 = await gateway.chatStream(modelCfg(), fixMsgs, { temperature: 0.3 });
+            const fixed2Html = gateway.extractHtml(fixed2);
+            if (fixed2Html) {
+              html = fixed2Html;
+              report = await gate.run(html, system);
+            }
+            if (!report.pass && report.findings.some((f) => f.severity === 'P0')) {
+              html = preCriticHtml;
+              report = await gate.run(html, system);
+              critique = { ...critique, reverted: true };
+            }
+          }
+          if (sseFn) sseFn({ type: 'gate', status: 'post-critic', report: { ...report, rounds: 3 } });
+          critique = { ...critique, rounds: 2, applied: true };
+          if (sseFn) sseFn({ type: 'critic', report: critique });
+        }
+      }
+    }
+  } catch (e) {
+    // Critic is best-effort: a failure here must never block delivery.
+    critique = { verdict: 'skip', summary: `Critic unavailable: ${e.message}`, issues: [], rounds: 0 };
+    if (sseFn) sseFn({ type: 'critic', report: critique });
+  }
+  return { html, report: { ...report, rounds }, critique };
 }
 
 /* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
@@ -418,7 +473,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       }
       project.pendingForm = null;
       const dirUsed = directionId || project.direction;
-      const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed);
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief);
       const { html, suggestions } = extractSuggestions(gated);
       const isCurrent = i === variantCount - 1;
       // Snapshot BEFORE pushVersion: it requires the artifact to exist.
@@ -426,10 +481,11 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const v = pushVersion(project, variantCount > 1 ? `Variant ${letter} — ${brief.slice(0, 60)}` : brief);
       if (isCurrent) {
         project.gate = report;
+        project.critic = criticReport;
         project.suggestions = suggestions;
         project.chat.push({ role: 'assistant', content: variantCount > 1 ? `Generated ${variantCount} variants (v${v} is variant ${letter}).` : `Generated v${v}.` });
       }
-      variants.push({ letter, version: v, html, gate: report, suggestions });
+      variants.push({ letter, version: v, html, gate: report, suggestions, critic: criticReport });
       store.saveProject(project);
       if (variantCount > 1) sse(res, { type: 'variant', letter, version: v, html, projectId: project.id });
     }
@@ -437,7 +493,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
     if (!last) { sse(res, { type: 'error', message: 'No variants generated' }); res.end(); return; }
     sse(res, {
       type: 'done', html: last.html, projectId: project.id, gate: last.gate,
-      version: last.version, suggestions: last.suggestions,
+      critic: last.critic, version: last.version, suggestions: last.suggestions,
       variants: variantCount > 1 ? variants.map((x) => ({ letter: x.letter, version: x.version })) : undefined,
     });
   } catch (e) {
