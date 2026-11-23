@@ -148,6 +148,21 @@ button:disabled { opacity: 0.5; cursor: default; }
 .msg.assistant .who { color: var(--tertiary); }
 .msg.assistant .bubble { color: var(--on-surface-var); }
 .msg.system-note { color: var(--on-surface-var); font-size: 13px; align-self: center; text-align: center; }
+
+/* Interview card — the designer asks before it designs. */
+.msg.interview { max-width: 92%; background: var(--surface-cont); border: 1px solid var(--outline-var); border-radius: var(--radius-m); padding: 16px 18px; }
+.interview-head { font-family: var(--display); font-size: 17px; margin-bottom: 12px; }
+.interview-form .iq { margin-bottom: 14px; }
+.interview-form .iq > label { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--on-surface-var); margin-bottom: 6px; }
+.iq-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.iq-opts .opt { border: 1px solid var(--outline); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--on-surface); }
+.iq-opts .opt.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
+.interview-form input[type="text"], .interview-form textarea { width: 100%; border: 1px solid var(--outline); border-radius: var(--radius-s); background: var(--surface); color: var(--on-surface); padding: 7px 10px; font: inherit; font-size: 14px; }
+.interview-form textarea { min-height: 56px; resize: vertical; }
+.iq-actions { display: flex; gap: 8px; margin-top: 4px; }
+.iq-actions .btn { border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); border-radius: var(--radius-s); padding: 7px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.iq-actions .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 600; }
+.iq-actions .btn:disabled { opacity: .5; cursor: default; }
 .msg.error .bubble { background: #FCEBEA; border: 1px solid var(--error-cont); color: var(--error); }
 
 /* suggestions */
@@ -211,7 +226,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   background: var(--bg); border-bottom: 1px solid var(--outline-var);
 }
 .tool-group { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-low); border: 1px solid var(--outline-var); border-radius: var(--r-md); }
-.tool { padding: 4px 12px; font-size: 13px; border-radius: var(--r-sm); color: var(--on-surface-var); }
+.tool { padding: 4px 12px; font-size: 13px; border-radius: var(--r-sm); color: var(--on-surface-var); white-space: nowrap; }
 .tool.active { background: var(--bg); color: var(--on-surface); font-weight: 600; box-shadow: 0 1px 2px rgba(55,49,47,.12); }
 .gate-status {
   margin-left: auto; font-family: var(--font-mono); font-size: 12px;

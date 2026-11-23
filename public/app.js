@@ -169,19 +169,12 @@ document.querySelectorAll('#clarify .opt').forEach((btn) => {
 });
 
 /* ---------- generation + refinement ---------- */
-async function generate(brief) {
-  state.streaming = true;
-  $('btn-send').disabled = true;
-  const note = addMsg('system-note', 'Drafting your design…');
-  addMsg('user', brief);
+/* Shared SSE pipeline for generate + interview resume. */
+async function runGenStream(path, body, note) {
   let acc = '';
   let lastRender = 0;
-  const choices = clarifyChoices();
-  const fullBrief = Object.keys(choices).length
-    ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
-    : brief;
   try {
-    await streamSSE('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId() }, (evt) => {
+    await streamSSE(path, body, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
         note.textContent = `Drafting… ${acc.length.toLocaleString()} chars`;
@@ -190,6 +183,11 @@ async function generate(brief) {
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
         note.textContent = evt.status === 'fixed' ? 'Gate found issues — applying one fix round…' : 'Running the gate…';
+      } else if (evt.type === 'form') {
+        state.project = state.project || { id: evt.projectId };
+        state.project.id = evt.projectId;
+        note.remove();
+        renderInterview(evt.questions);
       } else if (evt.type === 'chat') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -198,6 +196,7 @@ async function generate(brief) {
       } else if (evt.type === 'done') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
+        if (evt.form) { note.remove(); return; }
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);
         note.remove();
@@ -215,6 +214,101 @@ async function generate(brief) {
   }
   state.streaming = false;
   $('btn-send').disabled = false;
+}
+
+async function generate(brief) {
+  state.streaming = true;
+  $('btn-send').disabled = true;
+  const note = addMsg('system-note', 'Listening first — the designer may ask a few questions…');
+  addMsg('user', brief);
+  const choices = clarifyChoices();
+  const fullBrief = Object.keys(choices).length
+    ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
+    : brief;
+  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId() }, note);
+}
+
+/* ---------- the interview: model asks, user answers ---------- */
+function renderInterview(questions) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant interview';
+  const head = document.createElement('div');
+  head.className = 'interview-head';
+  head.textContent = 'A few questions before I design';
+  wrap.appendChild(head);
+  const form = document.createElement('form');
+  form.className = 'interview-form';
+  for (const q of questions) {
+    const field = document.createElement('div');
+    field.className = 'iq';
+    const lab = document.createElement('label');
+    lab.textContent = q.label + (q.required ? ' *' : '');
+    field.appendChild(lab);
+    const type = q.type === 'checkbox' ? 'checkbox' : (q.type === 'text' || q.type === 'textarea') ? 'text' : 'radio';
+    if (type === 'radio' || type === 'checkbox') {
+      const opts = document.createElement('div');
+      opts.className = 'iq-opts';
+      opts.dataset.q = q.id;
+      opts.dataset.multi = type === 'checkbox' ? '1' : '';
+      for (const opt of (q.options || [])) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'opt' + (opt === q.defaultValue ? ' active' : '');
+        b.dataset.v = opt;
+        b.textContent = opt;
+        b.addEventListener('click', () => {
+          if (type === 'radio') opts.querySelectorAll('.opt').forEach((x) => x.classList.toggle('active', x === b));
+          else b.classList.toggle('active');
+        });
+        opts.appendChild(b);
+      }
+      field.appendChild(opts);
+    } else {
+      const inp = document.createElement(q.type === 'textarea' ? 'textarea' : 'input');
+      if (q.type !== 'textarea') inp.type = 'text';
+      inp.dataset.q = q.id;
+      inp.value = q.defaultValue || '';
+      inp.placeholder = 'Optional';
+      field.appendChild(inp);
+    }
+    form.appendChild(field);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'iq-actions';
+  const send = document.createElement('button');
+  send.type = 'submit';
+  send.className = 'btn primary';
+  send.textContent = 'Build with these answers';
+  const decide = document.createElement('button');
+  decide.type = 'button';
+  decide.className = 'btn';
+  decide.textContent = 'Decide for me';
+  actions.append(send, decide);
+  form.appendChild(actions);
+  wrap.appendChild(form);
+  $('chat-log').appendChild(wrap);
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+  const collect = () => {
+    const answers = {};
+    form.querySelectorAll('.iq-opts').forEach((opts) => {
+      const picked = [...opts.querySelectorAll('.opt.active')].map((b) => b.dataset.v);
+      if (picked.length) answers[opts.dataset.q] = opts.dataset.multi ? picked : picked[0];
+    });
+    form.querySelectorAll('[data-q]:not(.iq-opts)').forEach((inp) => {
+      if (inp.value.trim()) answers[inp.dataset.q] = inp.value.trim();
+    });
+    return answers;
+  };
+  const resume = async (answers) => {
+    form.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    state.streaming = true;
+    $('btn-send').disabled = true;
+    const note = addMsg('system-note', 'Building with your answers…');
+    await runGenStream(`/api/projects/${state.project.id}/answers`, { answers }, note);
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); resume(collect()); });
+  decide.addEventListener('click', () => resume({}));
 }
 
 async function refine(payload, userText) {

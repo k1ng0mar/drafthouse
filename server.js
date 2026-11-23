@@ -366,34 +366,89 @@ async function handleGenerate(req, res) {
     : store.createProject((body.brief || 'Untitled').slice(0, 60), body.designSystemId);
   project.chat.push({ role: 'user', content: body.brief });
   store.saveProject(project);
+  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId);
+}
 
-  const messages = prompt.generateMessages(body.brief, body.designSystemId || project.designSystemId);
+/* Shared generate pipeline: stream, interview-check, gate, version. */
+async function runGenerate(res, project, brief, dsId) {
+  const messages = prompt.generateMessages(brief, dsId);
   const acc = deltaHandler(res);
   sseStart(res);
   try {
     const provider = modelCfg();
     const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 });
-    const html0 = gateway.extractHtml(full);
-    if (!html0) {
-      // Conversational reply (greeting, question, clarification) — not a design.
-      project.chat.push({ role: 'assistant', content: full });
+    const form = extractForm(full);
+    if (form) {
+      // Interview turn: the model asked clarifying questions instead of generating.
+      project.pendingForm = { brief, questions: form.questions };
+      project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
       store.saveProject(project);
-      sse(res, { type: 'chat', text: full, projectId: project.id });
+      sse(res, { type: 'form', questions: form.questions, projectId: project.id });
+      sse(res, { type: 'done', form: true, projectId: project.id });
     } else {
-      const { html: gated, report } = await gateLoop(html0, body.designSystemId || project.designSystemId, (e) => sse(res, e));
-      const { html, suggestions } = extractSuggestions(gated);
-      project.artifact = { html, overrides: { vars: {}, texts: {} } };
-      project.gate = report;
-      project.suggestions = suggestions;
-      const v = pushVersion(project, body.brief);
-      project.chat.push({ role: 'assistant', content: `Generated v${v}.` });
-      store.saveProject(project);
-      sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
+      const html0 = gateway.extractHtml(full);
+      if (!html0) {
+        // Conversational reply (greeting, question, clarification) — not a design.
+        project.chat.push({ role: 'assistant', content: full });
+        store.saveProject(project);
+        sse(res, { type: 'chat', text: full, projectId: project.id });
+      } else {
+        project.pendingForm = null;
+        const { html: gated, report } = await gateLoop(html0, dsId, (e) => sse(res, e));
+        const { html, suggestions } = extractSuggestions(gated);
+        project.artifact = { html, overrides: { vars: {}, texts: {} } };
+        project.gate = report;
+        project.suggestions = suggestions;
+        const v = pushVersion(project, brief);
+        project.chat.push({ role: 'assistant', content: `Generated v${v}.` });
+        store.saveProject(project);
+        sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
+      }
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
   }
   res.end();
+}
+
+/* The model may emit <dh-form>{json}</dh-form> to interview the user. */
+function extractForm(text) {
+  const m = text.match(/<dh-form>\s*([\s\S]*?)<\/dh-form>/i);
+  if (!m) return null;
+  try {
+    const parsed = JSON.parse(m[1].trim());
+    const questions = (parsed.questions || []).filter((q) => q && q.id && q.label).slice(0, 5);
+    if (!questions.length) return null;
+    return { questions };
+  } catch {
+    // Tolerant recovery: trailing commas / single quotes.
+    try {
+      const cleaned = m[1].trim().replace(/,\s*([}\]])/g, '$1').replace(/'/g, '"');
+      const parsed = JSON.parse(cleaned);
+      const questions = (parsed.questions || []).filter((q) => q && q.id && q.label).slice(0, 5);
+      return questions.length ? { questions } : null;
+    } catch { return null; }
+  }
+}
+
+/* User answered the interview — resume generation with answers locked in. */
+async function handleAnswers(req, res, params) {
+  const body = await readBody(req);
+  const project = store.loadProject(params.id);
+  if (!project.pendingForm) return send(res, 400, { error: 'No pending questions for this project' });
+  const { brief, questions } = project.pendingForm;
+  project.pendingForm = null;
+  const lines = [];
+  for (const q of questions) {
+    const a = body.answers && body.answers[q.id];
+    if (a != null && a !== '') lines.push(`- ${q.label}: ${Array.isArray(a) ? a.join(', ') : a}`);
+  }
+  const answersText = lines.length
+    ? `${brief}\n\n[form answers]\n${lines.join('\n')}`
+    : `${brief}\n\n[form answers]\n- The user chose "decide for me": use your recommended defaults and build.`;
+  project.chat.push({ role: 'user', content: lines.length ? answersText : `${brief} (decide for me)` });
+  store.saveProject(project);
+  await runGenerate(res, project, answersText, project.designSystemId);
 }
 
 /* ---------------- static + dispatch ---------------- */
@@ -415,6 +470,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (pathname.startsWith('/api/')) {
       if (pathname === '/api/generate' && req.method === 'POST') return await handleGenerate(req, res);
+      const ans = pathname.match(/^\/api\/projects\/([\w-]+)\/answers$/);
+      if (ans && req.method === 'POST') return await handleAnswers(req, res, { id: ans[1] });
       if (pathname === '/api/refine' && req.method === 'POST') return await handleRefine(req, res);
       for (const [rule, handler] of routes) {
         const [method, pattern] = rule.split(' ');
