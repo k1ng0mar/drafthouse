@@ -251,8 +251,10 @@ async function handleRefine(req, res) {
   if (!project.artifact || !project.artifact.html) return send(res, 400, { error: 'Project has no artifact yet' });
 
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
+  // The user may be viewing a non-current variant take — refine what they see.
+  const baseHtml = body.baseHtml || project.artifact.html;
   const messages = prompt.refineMessages(
-    project.chat, project.artifact.html, body, project.designSystemId, project.direction, project.type
+    project.chat, baseHtml, body, project.designSystemId, project.direction, project.type
   );
   const acc = deltaHandler(res);
   sseStart(res);

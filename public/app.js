@@ -70,6 +70,25 @@ let runtimeSrc = '';
 fetch('/canvas.js').then((r) => r.text()).then((t) => { runtimeSrc = t; });
 
 /* ---------- chat ---------- */
+/* Progress checklist — Claude Design shows its plan; so do we. */
+function renderSteps(note, steps) {
+  note.innerHTML = '';
+  const wrap = document.createElement('span');
+  wrap.className = 'steps';
+  for (const [label, state] of steps) {
+    const s = document.createElement('span');
+    s.className = 'step ' + state;
+    s.textContent = (state === 'done' ? '✓ ' : state === 'active' ? '› ' : '') + label;
+    wrap.appendChild(s);
+  }
+  note.appendChild(wrap);
+}
+function genSteps(phase) {
+  // phase: 'listening' | 'designing' | 'gate' | 'fixing'
+  const order = ['Interview', 'Design', 'Gate', 'Canvas'];
+  const idx = { listening: 0, designing: 1, gate: 2, fixing: 2 }[phase];
+  return order.map((label, i) => [label, i < idx ? 'done' : i === idx ? 'active' : 'todo']);
+}
 function addMsg(cls, text, opts = {}) {
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
@@ -180,12 +199,12 @@ async function runGenStream(path, body, note) {
     await streamSSE(path, body, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
-        note.textContent = `Drafting… ${acc.length.toLocaleString()} chars`;
+        renderSteps(note, genSteps('designing'));
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
-        note.textContent = evt.status === 'fixed' ? 'Gate found issues — applying one fix round…' : 'Running the gate…';
+        renderSteps(note, genSteps(evt.status === 'fixed' ? 'fixing' : 'gate'));
       } else if (evt.type === 'form') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -229,7 +248,8 @@ async function runGenStream(path, body, note) {
 async function generate(brief) {
   state.streaming = true;
   $('btn-send').disabled = true;
-  const note = addMsg('system-note', state.variants > 1 ? 'Drafting 3 takes…' : 'Listening first — the designer may ask a few questions…');
+  const note = addMsg('system-note', '');
+  renderSteps(note, genSteps(state.variants > 1 ? 'designing' : 'listening'));
   addMsg('user', brief);
   const choices = clarifyChoices();
   const fullBrief = Object.keys(choices).length
@@ -303,6 +323,12 @@ function renderInterview(questions) {
     const lab = document.createElement('label');
     lab.textContent = q.label + (q.required ? ' *' : '');
     field.appendChild(lab);
+    if (q.help) {
+      const help = document.createElement('p');
+      help.className = 'iq-help';
+      help.textContent = q.help;
+      field.appendChild(help);
+    }
     const type = q.type === 'checkbox' ? 'checkbox' : (q.type === 'text' || q.type === 'textarea') ? 'text' : 'radio';
     if (type === 'radio' || type === 'checkbox') {
       const opts = document.createElement('div');
@@ -314,6 +340,13 @@ function renderInterview(questions) {
         b.type = 'button';
         b.className = 'opt' + (opt === q.defaultValue ? ' active' : '');
         b.dataset.v = opt;
+        if (opt === q.defaultValue && (q.optionHelp || q.options.length > 2)) {
+          const tag = document.createElement('span');
+          tag.className = 'rec-tag';
+          tag.textContent = 'Recommended';
+          b.appendChild(tag);
+        }
+        if (q.optionHelp && q.optionHelp[opt]) b.title = q.optionHelp[opt];
         if (q.swatches && q.swatches[opt]) {
           const dots = document.createElement('span');
           dots.className = 'swatch';
@@ -324,8 +357,10 @@ function renderInterview(questions) {
           }
           b.appendChild(dots);
           b.appendChild(document.createTextNode(opt));
-        } else {
+        } else if (!b.querySelector('.rec-tag')) {
           b.textContent = opt;
+        } else {
+          b.insertBefore(document.createTextNode(opt), b.querySelector('.rec-tag'));
         }
         b.addEventListener('click', () => {
           if (type === 'radio') opts.querySelectorAll('.opt').forEach((x) => x.classList.toggle('active', x === b));
@@ -375,7 +410,8 @@ function renderInterview(questions) {
     form.querySelectorAll('button').forEach((b) => (b.disabled = true));
     state.streaming = true;
     $('btn-send').disabled = true;
-    const note = addMsg('system-note', 'Building with your answers…');
+    const note = addMsg('system-note', '');
+    renderSteps(note, genSteps('designing'));
     await runGenStream(`/api/projects/${state.project.id}/answers`, { answers }, note);
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); resume(collect()); });
@@ -387,18 +423,19 @@ async function refine(payload, userText) {
   state.streaming = true;
   $('btn-send').disabled = true;
   if (userText) addMsg('user', userText);
-  const note = addMsg('system-note', 'Applying your changes…');
+  const note = addMsg('system-note', '');
+  renderSteps(note, [['Current take', 'done'], ['Refine', 'active'], ['Gate', 'todo'], ['Canvas', 'todo']]);
   let acc = '';
   let lastRender = 0;
   try {
-    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides }, (evt) => {
+    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides, baseHtml: state.project.artifact.html }, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
-        note.textContent = evt.status === 'fixed' ? 'Gate found issues — applying one fix round…' : 'Running the gate…';
+        renderSteps(note, genSteps(evt.status === 'fixed' ? 'fixing' : 'gate'));
       } else if (evt.type === 'chat') {
         note.remove();
         addMsg('assistant', evt.text);
@@ -407,6 +444,10 @@ async function refine(payload, userText) {
         renderArtifact(evt.html, true);
         note.remove();
         addMsg('assistant', `Updated to v${evt.version}.`, { ver: 'v' + evt.version });
+        // The refined result is its own artifact — the old A/B set no longer applies.
+        state.variantHtml = {};
+        const sw = $('variant-switch');
+        if (sw) { sw.classList.add('hidden'); sw.innerHTML = ''; }
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
         if (typeof loadHistory === 'function') loadHistory();
       } else if (evt.type === 'error') {

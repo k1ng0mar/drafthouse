@@ -148,12 +148,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 .msg.assistant .who { color: var(--tertiary); }
 .msg.assistant .bubble { color: var(--on-surface-var); }
 .msg.system-note { color: var(--on-surface-var); font-size: 13px; align-self: center; text-align: center; }
+.msg.system-note .steps { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.msg.system-note .step { font-size: 12.5px; color: var(--on-surface-var); }
+.msg.system-note .step.done { color: var(--on-tert-cont, var(--on-surface)); }
+.msg.system-note .step.active { color: var(--on-surface); font-weight: 600; }
+.msg.system-note .step.todo { opacity: .55; }
 
 /* Interview card — the designer asks before it designs. */
 .msg.interview { max-width: 92%; background: var(--surface-cont); border: 1px solid var(--outline-var); border-radius: var(--radius-m); padding: 16px 18px; }
 .interview-head { font-family: var(--display); font-size: 17px; margin-bottom: 12px; }
 .interview-form .iq { margin-bottom: 14px; }
 .interview-form .iq > label { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--on-surface-var); margin-bottom: 6px; }
+.iq-help { margin: -2px 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--on-surface-var); }
+.rec-tag { display: inline-block; margin-left: 7px; padding: 0 6px; border-radius: 999px; background: var(--primary-cont); color: var(--on-primary-cont); font-size: 10px; font-weight: 600; letter-spacing: .03em; vertical-align: 1px; }
 .iq-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .iq-opts .opt { border: 1px solid var(--outline); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--on-surface); }
 .iq-opts .opt.active { background: var(--primary-cont); border-color: var(--primary); color: var(--on-primary-cont); font-weight: 600; }
