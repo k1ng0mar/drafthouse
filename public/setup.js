@@ -31,13 +31,6 @@ document.querySelectorAll('.setup-choice').forEach((btn) => {
 });
 
 /* ---------- detection ---------- */
-const SOURCE_LABEL = {
-  yes: ['model source', 'ok'],
-  config: ['model source (from its config)', 'ok'],
-  'needs-key': ['model source · needs key', 'partial'],
-  no: ['no direct API', 'muted'],
-};
-
 async function scan() {
   const list = $('detect-endpoints');
   const hWrap = $('detect-harness-wrap');
@@ -106,8 +99,7 @@ async function scan() {
       nm.textContent = h.name;
       const badges = document.createElement('span');
       badges.className = 'harness-badges';
-      const [lbl, cls] = SOURCE_LABEL[h.modelSource] || [h.modelSource, 'muted'];
-      badges.innerHTML = `<span class="badge ${cls}">${lbl}</span><span class="badge">drives editor via MCP</span>`;
+      badges.innerHTML = `<span class="badge">drives editor via MCP</span>`;
       sum.append(nm, badges);
       const note = document.createElement('div');
       note.className = 'harness-note';
@@ -127,7 +119,10 @@ async function scan() {
 
 async function acceptDetected(c, apiKey) {
   try {
-    state.config = await api('/api/setup/accept', { id: c.id, apiKey: apiKey || undefined, model: (c.models && c.models[0]) || undefined });
+    state.config = await api('/api/setup/accept', {
+      id: c.id, baseUrl: c.baseUrl, name: c.name,
+      apiKey: apiKey || undefined, model: (c.models && c.models[0]) || undefined,
+    });
     setup.chosen = c;
     finishSetup();
   } catch (e) {

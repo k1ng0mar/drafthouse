@@ -98,15 +98,18 @@ const routes = [
     const mcpPath = path.join(__dirname, 'mcp-server.js');
 
     // --- agent harnesses: binary on PATH + config dir ---
+    // Harnesses are DRIVERS (they can drive the editor via MCP). Model
+    // endpoints are separate services — never conflate a harness with an
+    // endpoint that merely lives on the same machine or appears in its config.
     const HARNESS_DEFS = [
-      { id: 'hermes', name: 'Hermes', bin: 'hermes', dir: '.hermes', source: 'yes', note: 'Runs an OpenAI-compatible router.' },
-      { id: 'pantheon', name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', source: 'needs-key', note: 'Gateway speaks OpenAI-compatible on :18789 — needs its gateway key.' },
-      { id: 'opencode', name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', source: 'config', note: 'Provider endpoints can be read from its config.' },
-      { id: 'codex', name: 'Codex', bin: 'codex', dir: '.codex', source: 'no', note: 'ChatGPT OAuth — no direct API. Drives the editor via MCP.' },
-      { id: 'copilot', name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', source: 'no', note: 'GitHub OAuth — no direct API. Drives the editor via MCP.' },
-      { id: 'claude', name: 'Claude Code', bin: 'claude', dir: '.claude', source: 'no', note: 'OAuth — no direct API. Drives the editor via MCP.' },
-      { id: 'gemini', name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', source: 'no', note: 'OAuth — no direct API. Drives the editor via MCP.' },
-      { id: 'goose', name: 'Goose', bin: 'goose', dir: '.config/goose', source: 'no', note: 'Drives the editor via MCP.' },
+      { id: 'hermes', name: 'Hermes', bin: 'hermes', dir: '.hermes', note: 'Agent binary. The router service (if running) is listed separately under model endpoints.' },
+      { id: 'pantheon', name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', note: 'Its gateway speaks OpenAI-compatible on :18789 — see model endpoints (needs its gateway key).' },
+      { id: 'opencode', name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', note: 'Its config may reference model endpoints — any found are listed separately below, on their own merits.' },
+      { id: 'codex', name: 'Codex', bin: 'codex', dir: '.codex', note: 'ChatGPT OAuth — no direct API.' },
+      { id: 'copilot', name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', note: 'GitHub OAuth — no direct API.' },
+      { id: 'claude', name: 'Claude Code', bin: 'claude', dir: '.claude', note: 'OAuth — no direct API.' },
+      { id: 'gemini', name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', note: 'OAuth — no direct API.' },
+      { id: 'goose', name: 'Goose', bin: 'goose', dir: '.config/goose', note: '' },
     ];
     const wireSnippets = {
       claude: `claude mcp add drafthouse -- node ${mcpPath}`,
@@ -122,7 +125,7 @@ const routes = [
       return {
         id: h.id, name: h.name,
         bin: bin || null, configDir: hasDir ? path.join(home, h.dir) : null,
-        modelSource: h.source, note: h.note,
+        note: h.note,
         wire: wireSnippets[h.id] || `Register as an MCP stdio server: node ${mcpPath}`,
       };
     }).filter(Boolean);
@@ -162,14 +165,10 @@ const routes = [
       } catch { return { ...c, status: 'unreachable', models: [] }; }
     })();
     const results = await Promise.all(candidates.map(probe));
-    // dedupe by baseUrl — keep the healthiest status (ok > needs-key)
-    const byUrl = new Map();
-    for (const r of results) {
-      if (r.status === 'unreachable') continue;
-      const prev = byUrl.get(r.baseUrl);
-      if (!prev || (prev.status !== 'ok' && r.status === 'ok')) byUrl.set(r.baseUrl, r);
-    }
-    const endpoints = [...byUrl.values()];
+    // No cross-origin dedupe: an endpoint found via opencode's config is a
+    // distinct fact from one found via env key, even at the same URL.
+    const endpoints = results.filter((r) => r.status !== 'unreachable')
+      .map((r) => ({ ...r, via: r.via || (r.hasKey ? 'env key' : 'port probe') }));
     send(res, 200, { harnesses, endpoints, mcpPath });
   }],
 
