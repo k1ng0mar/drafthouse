@@ -4,6 +4,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { execFileSync } = require('child_process');
 const { URL } = require('url');
 
 const store = require('./lib/store');
@@ -103,6 +105,7 @@ const routes = [
       });
       if (!cfg.providers.find((p) => p.id === cfg.active)) cfg.active = cfg.providers[0] && cfg.providers[0].id;
     }
+    cfg.reviewModel = body.reviewModel || null;
     store.saveConfig(cfg);
     send(res, 200, store.maskConfig(cfg));
   }],
@@ -371,8 +374,32 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   let critique = null;
   try {
     if (sseFn) sseFn({ type: 'gate', status: 'critic' });
-    const messages = critic.criticMessages(html, brief, report);
-    const raw = await gateway.chat(modelCfg(), messages, { temperature: 0.2 });
+    // Optional vision pass: any provider may declare a reviewModel (a
+    // multimodal model id). If set and a screenshot can be taken, the critic
+    // sees the RENDERED design; any failure falls back to text-only review.
+    let shotDataUrl = null;
+    let reviewCfg = null;
+    const cfg = store.loadConfig();
+    if (cfg.reviewModel) {
+      const provider = store.activeProvider(cfg);
+      if (provider) reviewCfg = { ...provider, model: cfg.reviewModel };
+      try {
+        const tmpHtml = path.join(os.tmpdir(), `dh-critic-${Date.now()}.html`);
+        const tmpPng = tmpHtml.replace(/\.html$/, '.png');
+        fs.writeFileSync(tmpHtml, html);
+        execFileSync(process.execPath, [path.join(__dirname, 'scripts', 'shot.mjs'), tmpHtml, tmpPng, '1440', '900'], { timeout: 45000 });
+        const b64 = fs.readFileSync(tmpPng).toString('base64');
+        shotDataUrl = `data:image/png;base64,${b64}`;
+        fs.unlinkSync(tmpHtml); fs.unlinkSync(tmpPng);
+      } catch { shotDataUrl = null; }
+    }
+    const messages = critic.criticMessages(html, brief, report, shotDataUrl);
+    let raw = null;
+    if (reviewCfg && shotDataUrl) {
+      try { raw = await gateway.chat(reviewCfg, messages, { temperature: 0.2 }); }
+      catch { raw = null; } // vision model refused/failed — fall back to text
+    }
+    if (raw == null) raw = await gateway.chat(modelCfg(), messages, { temperature: 0.2 });
     critique = critic.parseCritic(raw);
     if (critique) {
       critique.rounds = 1;

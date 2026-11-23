@@ -31,6 +31,10 @@ public/          browser UI (chat panel + live canvas iframe, vanilla JS)
 server.js        zero-dep Node server: static + REST + SSE streaming
 lib/gateway.js   model gateway — any OpenAI-compatible endpoint
 lib/prompt.js    generate/refine prompt construction
+lib/critic.js    self-review: design-director critique (text or vision)
+lib/gate.js      mechanical checks: contrast, overflow, placeholders
+lib/directions.js  7 visual directions with deterministic token sets
+lib/types.js     7 artifact types with build contracts
 lib/designsystem.js  design systems: builtin, CSS import, model-generated
 lib/store.js     disk persistence (data/ — projects, systems, config)
 mcp-server.js    stdio MCP server so external harnesses can drive the studio
@@ -39,6 +43,19 @@ mcp-server.js    stdio MCP server so external harnesses can drive the studio
 Projects are stored on disk under `data/projects/<id>/project.json` — full chat
 history, current artifact HTML, and slider overrides. `data/config.json` holds
 provider endpoints/keys (chmod 600, gitignored).
+
+## Model providers — nothing is hardwired
+
+The studio speaks plain OpenAI-compatible HTTP: `POST {baseUrl}/chat/completions`
+and `GET {baseUrl}/models`. Hermes, OpenRouter, OpenAI, vLLM, Ollama, Pantheon
+proxies — all just providers in Settings (`baseUrl + apiKey + model`, one is
+active). The Hermes router entry you may see is only a seeded default on
+machines where its env var exists; delete it and add anything else.
+
+Optional: set a **self-review model** in Settings — any multimodal model id on
+any provider. The critic then screenshots the rendered design and reviews the
+pixels (standard OpenAI `image_url` content format), falling back to HTML-only
+review if the model refuses or errors.
 
 ## Harness bridge — plug in any agent
 

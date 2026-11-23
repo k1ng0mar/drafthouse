@@ -41,6 +41,7 @@ function openSettings() {
   list.innerHTML = '';
   for (const p of state.config.providers || []) list.appendChild(providerCard(p));
   if (!(state.config.providers || []).length) list.appendChild(providerCard({}));
+  $('review-model').value = state.config.reviewModel || '';
   $('settings-dialog').showModal();
 }
 
@@ -64,7 +65,7 @@ $('settings-save').onclick = async () => {
     });
   }
   try {
-    state.config = await api('/api/config', { providers, active: active || undefined });
+    state.config = await api('/api/config', { providers, active: active || undefined, reviewModel: $('review-model').value.trim() || null });
     $('settings-dialog').close();
     updateBadge();
     addMsg('system-note', 'Model settings saved.');
