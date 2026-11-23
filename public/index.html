@@ -4,66 +4,134 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drafthouse Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header id="topbar">
-    <div class="brand">◆ Drafthouse</div>
+    <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
+    <span class="crumb-sep" aria-hidden="true">/</span>
     <input id="project-name" title="Project name" value="Untitled design">
+    <span id="version-badge" class="mono-badge hidden">v1</span>
+
+    <div class="mode-switch" role="tablist" aria-label="Workspace mode">
+      <button role="tab" id="mode-canvas" class="mode-tab active" aria-selected="true">Canvas</button>
+      <button role="tab" id="mode-code" class="mode-tab" aria-selected="false">Code</button>
+    </div>
+
     <div class="top-controls">
       <label class="field">
-        <span>Design system</span>
+        <span>System</span>
         <select id="design-system"></select>
       </label>
-      <button id="btn-new-system" class="ghost" title="Create or import a design system">＋ System</button>
-      <span class="spacer"></span>
-      <span id="model-badge" class="badge" title="Active model provider">—</span>
+      <button id="btn-new-system" class="ghost" title="Create or import a design system">＋</button>
+      <span id="model-badge" class="mono-badge" title="Active model provider">—</span>
       <button id="btn-settings" class="ghost">Settings</button>
       <button id="btn-export" class="primary">Export</button>
     </div>
   </header>
 
   <main id="workspace">
-    <section id="chat-panel">
-      <div id="chat-log"></div>
-      <div id="composer">
-        <textarea id="composer-input" rows="3"
-          placeholder="Describe what you want to build…"></textarea>
-        <div id="composer-bar">
-          <span id="context-chip" class="chip hidden"></span>
-          <span class="spacer"></span>
-          <button id="btn-send" class="primary">Build it</button>
+    <!-- ── Conversational rail ─────────────────────────────── -->
+    <aside id="rail">
+      <div class="rail-tabs" role="tablist" aria-label="Rail sections">
+        <button role="tab" id="tab-assistant" class="rail-tab active" aria-selected="true">Assistant</button>
+        <button role="tab" id="tab-history" class="rail-tab" aria-selected="false">History</button>
+        <button role="tab" id="tab-assets" class="rail-tab" aria-selected="false">Assets</button>
+      </div>
+
+      <!-- Assistant -->
+      <div id="panel-assistant" class="rail-panel" role="tabpanel">
+        <div id="chat-log"></div>
+        <div id="suggestions" class="hidden">
+          <span class="suggest-label">Suggested next steps</span>
+          <div id="suggestion-list"></div>
+        </div>
+        <div id="composer">
+          <div id="clarify" class="hidden">
+            <div class="clarify-q" data-q="fidelity">
+              <span class="clarify-label">Fidelity</span>
+              <div class="clarify-opts">
+                <button data-v="high-fidelity" class="opt active">High-fidelity</button>
+                <button data-v="wireframe, structure only" class="opt">Wireframe</button>
+              </div>
+            </div>
+            <div class="clarify-q" data-q="palette">
+              <span class="clarify-label">Palette</span>
+              <div class="clarify-opts">
+                <button data-v="use the design system palette as-is" class="opt active">System</button>
+                <button data-v="monochrome, one accent" class="opt">Mono + accent</button>
+                <button data-v="rich multi-color palette derived from the system" class="opt">Rich</button>
+              </div>
+            </div>
+            <div class="clarify-q" data-q="mood">
+              <span class="clarify-label">Mood</span>
+              <div class="clarify-opts">
+                <button data-v="editorial and calm" class="opt active">Editorial</button>
+                <button data-v="minimal and quiet" class="opt">Minimal</button>
+                <button data-v="playful and bold" class="opt">Playful</button>
+                <button data-v="corporate and precise" class="opt">Corporate</button>
+              </div>
+            </div>
+          </div>
+          <textarea id="composer-input" rows="3" aria-label="Describe what you want to create"
+        placeholder="Describe what you want to create…"></textarea>
+          <div id="composer-bar">
+            <span id="context-chip" class="chip hidden"></span>
+            <span class="hint">Enter to send</span>
+            <button id="btn-send" class="primary">Send</button>
+          </div>
         </div>
       </div>
-    </section>
 
+      <!-- History -->
+      <div id="panel-history" class="rail-panel hidden" role="tabpanel">
+        <div id="history-list"></div>
+      </div>
+
+      <!-- Assets -->
+      <div id="panel-assets" class="rail-panel hidden" role="tabpanel">
+        <div id="assets-body"></div>
+      </div>
+    </aside>
+
+    <!-- ── Canvas workspace ────────────────────────────────── -->
     <section id="canvas-panel">
       <div id="canvas-toolbar">
-        <button id="mode-view" class="tool active" title="Interact with the design">View</button>
-        <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
-        <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
-        <span class="sep"></span>
-        <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
-        <span id="canvas-status" class="status"></span>
+        <div class="tool-group">
+          <button id="mode-view" class="tool active" title="Interact with the design">View</button>
+          <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
+          <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
+          <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
+        </div>
+        <span id="gate-status" class="gate-status" title="Drafthouse gate: static + rendered checks"></span>
       </div>
-      <div id="canvas-frame-wrap">
-        <iframe id="canvas" sandbox="allow-scripts allow-same-origin"></iframe>
+
+      <div id="canvas-stage" class="canvas-dot-grid">
+        <div id="code-view" class="hidden"><pre id="code-pre" tabindex="0"></pre></div>
+        <div id="canvas-frame-wrap">
+          <iframe id="canvas" sandbox="allow-scripts allow-same-origin" title="Design canvas"></iframe>
+        </div>
         <div id="empty-state">
-          <h2>Nothing on the canvas yet</h2>
-          <p>Describe what you want in the chat — a one-pager, a landing page,<br>
-             an app mockup — and it will appear here, streamed live.</p>
+          <h2>Creations will appear here</h2>
+          <p>Describe what you want in the Assistant — a one-pager, a landing
+             page, an app mockup — and it appears here, checked before it lands.</p>
         </div>
       </div>
-      <div id="sliders" class="hidden">
+
+      <div id="sliders" class="popover hidden">
         <label>Text size <input type="range" id="sl-font" min="70" max="140" value="100"><span id="sl-font-v">100%</span></label>
         <label>Color mood <input type="range" id="sl-hue" min="-60" max="60" value="0"><span id="sl-hue-v">0°</span></label>
-        <label>Corner radius <input type="range" id="sl-radius" min="0" max="40" value="-1"><span id="sl-radius-v">design</span></label>
-        <label>Content width <input type="range" id="sl-width" min="40" max="160" value="-1"><span id="sl-width-v">design</span></label>
+        <label>Corner radius <input type="range" id="sl-radius" min="-1" max="40" value="-1"><span id="sl-radius-v">design</span></label>
+        <label>Content width <input type="range" id="sl-width" min="-1" max="160" value="-1"><span id="sl-width-v">design</span></label>
         <button id="sl-reset" class="ghost">Reset</button>
       </div>
-      <div id="comment-box" class="hidden">
+
+      <div id="comment-box" class="popover hidden">
         <div class="comment-target" id="comment-target"></div>
-        <textarea id="comment-input" rows="2" placeholder="What should change on this element?"></textarea>
+        <textarea id="comment-input" rows="2" placeholder="What should change on this element?" aria-label="Comment on selected element"></textarea>
         <div class="comment-actions">
           <button id="comment-cancel" class="ghost">Cancel</button>
           <button id="comment-send" class="primary">Apply</button>
@@ -74,7 +142,7 @@
 
   <dialog id="settings-dialog">
     <h2>Model providers</h2>
-    <p class="hint">Any OpenAI-compatible endpoint works: Hermes router, OpenRouter, OpenAI, vLLM, Ollama…</p>
+    <p class="dialog-hint">Any OpenAI-compatible endpoint works: Hermes router, OpenRouter, OpenAI, vLLM, Ollama…</p>
     <div id="provider-list"></div>
     <button id="btn-add-provider" class="ghost">＋ Add provider</button>
     <div class="dialog-actions">
@@ -90,13 +158,13 @@
       <button class="tab" data-tab="import">Import CSS</button>
     </div>
     <div id="tab-describe">
-      <input id="ds-name" placeholder="System name (e.g. Acme Brand)">
-      <textarea id="ds-desc" rows="4" placeholder="Describe the brand: personality, colors, typography, vibe…"></textarea>
+      <input id="ds-name" placeholder="System name (e.g. Acme Brand)" aria-label="System name">
+      <textarea id="ds-desc" rows="4" placeholder="Describe the brand: personality, colors, typography, vibe…" aria-label="Brand description"></textarea>
       <button id="ds-generate" class="primary">Generate with model</button>
     </div>
     <div id="tab-import" class="hidden">
-      <input id="ds-css-name" placeholder="System name">
-      <textarea id="ds-css" rows="6" placeholder="Paste CSS here (from your site, a style guide, a component library…)"></textarea>
+      <input id="ds-css-name" placeholder="System name" aria-label="System name">
+      <textarea id="ds-css" rows="6" placeholder="Paste CSS here (from your site, a style guide, a component library…)" aria-label="CSS to import"></textarea>
       <button id="ds-import" class="primary">Import &amp; extract tokens</button>
     </div>
     <div class="dialog-actions">
@@ -105,6 +173,7 @@
   </dialog>
 
 <script src="/app.js"></script>
+<script src="/panels.js"></script>
 <script src="/settings.js"></script>
 </body>
 </html>

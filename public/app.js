@@ -45,7 +45,8 @@ function extractHtml(text) {
   const fence = text.match(/```(?:html)?\s*\n([\s\S]*?)(?:```|$)/i);
   const c = fence ? fence[1] : text;
   const start = c.search(/<!doctype html|<html[\s>]/i);
-  let html = start >= 0 ? c.slice(start) : c;
+  if (start < 0) return '';
+  let html = c.slice(start);
   const end = html.toLowerCase().lastIndexOf('</html>');
   if (end >= 0) html = html.slice(0, end + 7);
   return html.trim();
@@ -56,8 +57,9 @@ const state = {
   project: null,
   systems: [],
   config: null,
-  mode: 'view',
-  selected: null,   // {selector, outerHTML, label}
+  mode: 'view',        // canvas interaction mode
+  view: 'canvas',      // canvas | code
+  selected: null,
   overrides: { vars: {}, texts: {} },
   streaming: false,
 };
@@ -65,18 +67,55 @@ let runtimeSrc = '';
 fetch('/canvas.js').then((r) => r.text()).then((t) => { runtimeSrc = t; });
 
 /* ---------- chat ---------- */
-function addMsg(cls, text) {
+function addMsg(cls, text, opts = {}) {
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
-  div.textContent = text;
+  if (cls === 'system-note' || cls === 'error') {
+    div.textContent = text;
+    if (cls === 'error') { const b = document.createElement('div'); b.className = 'bubble'; b.textContent = text; div.textContent = ''; div.appendChild(b); }
+  } else {
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = `<span class="who">${esc(opts.who || (cls === 'user' ? 'You' : 'Drafthouse'))}</span>` +
+      (opts.ver ? `<span class="ver">${esc(opts.ver)}</span>` : '');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    div.appendChild(meta);
+    div.appendChild(bubble);
+  }
   $('chat-log').appendChild(div);
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
   return div;
 }
 
+function setGateStatus(report) {
+  const el = $('gate-status');
+  if (!report) { el.textContent = ''; el.className = 'gate-status'; return; }
+  const p0 = report.findings.filter((f) => f.severity === 'P0').length;
+  const p1 = report.findings.length - p0;
+  const modes = (report.modes || ['static']).join('+');
+  let text;
+  if (report.pass && p1 === 0) text = `gate clean · ${modes}`;
+  else if (report.pass) text = `gate pass · ${p1} note${p1 === 1 ? '' : 's'} · ${modes}`;
+  else text = `gate: ${p0} must-fix · ${modes}`;
+  if (report.rounds > 1) text += ' · 1 fix round';
+  el.textContent = text;
+  el.className = 'gate-status ' + (report.pass ? 'pass' : 'fail');
+  el.title = report.findings.map((f) => `[${f.severity}] ${f.rule}: ${f.message}`).join('\n') || 'No findings';
+}
+
 /* ---------- canvas ---------- */
+function updateStageVisibility() {
+  const hasArtifact = !!(state.project && state.project.artifact && state.project.artifact.html);
+  const showStage = state.view === 'canvas' && hasArtifact;
+  $('empty-state').classList.toggle('hidden', state.view === 'canvas' && hasArtifact);
+  $('canvas-frame-wrap').classList.toggle('hidden', !showStage);
+  $('code-view').classList.toggle('hidden', state.view !== 'code' || !hasArtifact);
+}
+
 function renderArtifact(html, final) {
-  $('empty-state').classList.toggle('hidden', !!html);
+  updateStageVisibility();
   if (!html) return;
   const doc = html.replace(/<\/body>/i, '<script>' + runtimeSrc + '<\/script></body>');
   $('canvas').srcdoc = doc;
@@ -84,7 +123,9 @@ function renderArtifact(html, final) {
     postCanvas({ type: 'dh-mode', mode: state.mode });
     postCanvas({ type: 'dh-overrides', vars: state.overrides.vars });
   };
-  if (final) $('canvas-status').textContent = '';
+  if (final) {
+    $('code-pre').textContent = html;
+  }
 }
 
 function postCanvas(msg) {
@@ -101,22 +142,54 @@ function scheduleSave() {
   }, 600);
 }
 
+function setView(view) {
+  state.view = view;
+  $('mode-canvas').classList.toggle('active', view === 'canvas');
+  $('mode-code').classList.toggle('active', view === 'code');
+  $('mode-canvas').setAttribute('aria-selected', view === 'canvas');
+  $('mode-code').setAttribute('aria-selected', view === 'code');
+  updateStageVisibility();
+}
+$('mode-canvas').onclick = () => setView('canvas');
+$('mode-code').onclick = () => setView('code');
+
+/* ---------- clarify chips ---------- */
+function clarifyChoices() {
+  const out = {};
+  document.querySelectorAll('#clarify .clarify-q').forEach((q) => {
+    const active = q.querySelector('.opt.active');
+    if (active) out[q.dataset.q] = active.dataset.v;
+  });
+  return out;
+}
+document.querySelectorAll('#clarify .opt').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    btn.parentElement.querySelectorAll('.opt').forEach((b) => b.classList.toggle('active', b === btn));
+  });
+});
+
 /* ---------- generation + refinement ---------- */
 async function generate(brief) {
   state.streaming = true;
   $('btn-send').disabled = true;
-  $('canvas-status').textContent = 'Generating…';
-  addMsg('user', brief);
   const note = addMsg('system-note', 'Drafting your design…');
+  addMsg('user', brief);
   let acc = '';
   let lastRender = 0;
+  const choices = clarifyChoices();
+  const fullBrief = Object.keys(choices).length
+    ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
+    : brief;
   try {
-    await streamSSE('/api/generate', { brief, projectId: state.project && state.project.id, designSystemId: currentSystemId() }, (evt) => {
+    await streamSSE('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId() }, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
         note.textContent = `Drafting… ${acc.length.toLocaleString()} chars`;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
+      } else if (evt.type === 'gate') {
+        setGateStatus(evt.report);
+        note.textContent = evt.status === 'fixed' ? 'Gate found issues — applying one fix round…' : 'Running the gate…';
       } else if (evt.type === 'chat') {
         state.project = state.project || { id: evt.projectId };
         state.project.id = evt.projectId;
@@ -128,8 +201,10 @@ async function generate(brief) {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);
         note.remove();
-        addMsg('assistant', 'First version is on the canvas. Refine it in chat, comment on elements, or edit text directly.');
-        loadProjects();
+        addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}. Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
+        if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
+        if (typeof loadHistory === 'function') loadHistory();
+        $('clarify').classList.add('hidden');
       } else if (evt.type === 'error') {
         throw new Error(evt.message);
       }
@@ -140,28 +215,25 @@ async function generate(brief) {
   }
   state.streaming = false;
   $('btn-send').disabled = false;
-  $('canvas-status').textContent = '';
 }
 
 async function refine(payload, userText) {
   if (!state.project || !state.project.artifact) { addMsg('error', 'Generate a design first.'); return; }
   state.streaming = true;
   $('btn-send').disabled = true;
-  $('canvas-status').textContent = 'Updating…';
   if (userText) addMsg('user', userText);
   const note = addMsg('system-note', 'Applying your changes…');
   let acc = '';
   let lastRender = 0;
   try {
-    await streamSSE('/api/refine', {
-      projectId: state.project.id,
-      ...payload,
-      overrides: state.overrides,
-    }, (evt) => {
+    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides }, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.text;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
+      } else if (evt.type === 'gate') {
+        setGateStatus(evt.report);
+        note.textContent = evt.status === 'fixed' ? 'Gate found issues — applying one fix round…' : 'Running the gate…';
       } else if (evt.type === 'chat') {
         note.remove();
         addMsg('assistant', evt.text);
@@ -169,7 +241,9 @@ async function refine(payload, userText) {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         renderArtifact(evt.html, true);
         note.remove();
-        addMsg('assistant', 'Done — canvas updated.');
+        addMsg('assistant', `Updated to v${evt.version}.`, { ver: 'v' + evt.version });
+        if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
+        if (typeof loadHistory === 'function') loadHistory();
       } else if (evt.type === 'error') {
         throw new Error(evt.message);
       }
@@ -180,7 +254,6 @@ async function refine(payload, userText) {
   }
   state.streaming = false;
   $('btn-send').disabled = false;
-  $('canvas-status').textContent = '';
 }
 
 /* ---------- composer ---------- */
@@ -231,8 +304,7 @@ window.addEventListener('message', (e) => {
     if (state.project && state.project.artifact) {
       state.project.artifact.html = msg.fullHTML;
       api('/api/projects/' + state.project.id, { artifact: { html: msg.fullHTML, overrides: state.overrides } });
-      $('canvas-status').textContent = 'Text edit saved';
-      setTimeout(() => { $('canvas-status').textContent = ''; }, 1500);
+      $('code-pre').textContent = msg.fullHTML;
     }
   }
 });
@@ -277,11 +349,6 @@ $('sl-reset').onclick = () => {
 };
 
 /* ---------- boot ---------- */
-async function loadSystems() {
-  const { systems } = await api('/api/design-systems');
-  state.systems = systems;
-  $('design-system').innerHTML = systems.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-}
 function currentSystemId() { return $('design-system').value || null; }
 $('design-system').onchange = async () => {
   if (!state.project) return;
@@ -290,23 +357,11 @@ $('design-system').onchange = async () => {
   addMsg('system-note', 'Design system set to ' + $('design-system').selectedOptions[0].textContent + '. Future generations will use it.');
 };
 
-async function loadProjects() {
-  const { projects } = await api('/api/projects');
-  return projects;
+async function loadSystems() {
+  const { systems } = await api('/api/design-systems');
+  state.systems = systems;
+  $('design-system').innerHTML = systems.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
 }
-
-async function boot() {
-  try {
-    state.config = await api('/api/config');
-    await loadSystems();
-    const p = store_getActive();
-    if (p) await openProject(p);
-    updateBadge();
-  } catch (e) {
-    addMsg('error', 'Startup: ' + e.message);
-  }
-}
-function store_getActive() { return JSON.parse(sessionStorage.getItem('dh-project') || 'null'); }
 
 async function openProject(p) {
   state.project = await api('/api/projects/' + p.id);
@@ -315,6 +370,13 @@ async function openProject(p) {
   if (state.project.designSystemId) $('design-system').value = state.project.designSystemId;
   state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
   renderArtifact(state.project.artifact && state.project.artifact.html, true);
+  const versions = state.project.versions || [];
+  if (versions.length) {
+    $('version-badge').textContent = 'v' + versions[versions.length - 1].v;
+    $('version-badge').classList.remove('hidden');
+  }
+  setGateStatus(state.project.gate);
+  if (state.project.suggestions && typeof renderSuggestions === 'function') renderSuggestions(state.project.suggestions);
 }
 
 $('project-name').addEventListener('change', async () => {
@@ -328,18 +390,30 @@ $('btn-export').onclick = () => {
   window.open('/api/projects/' + state.project.id + '/export', '_blank');
 };
 
-updateBadge();
 function updateBadge() {
   const cfg = state.config;
   const badge = $('model-badge');
   if (!cfg || !cfg.providers || !cfg.providers.length) {
-    badge.textContent = 'no model — open Settings';
-    badge.className = 'badge err';
+    badge.textContent = 'no model — Settings';
+    badge.className = 'mono-badge err';
     return;
   }
   const p = cfg.providers.find((x) => x.id === cfg.active) || cfg.providers[0];
   badge.textContent = `${p.name} · ${p.model}`;
-  badge.className = 'badge ok';
+  badge.className = 'mono-badge ok';
 }
 
+async function boot() {
+  try {
+    state.config = await api('/api/config');
+    await loadSystems();
+    const p = JSON.parse(sessionStorage.getItem('dh-project') || 'null');
+    if (p) await openProject(p);
+    else $('clarify').classList.remove('hidden');
+    updateStageVisibility();
+    updateBadge();
+  } catch (e) {
+    addMsg('error', 'Startup: ' + e.message);
+  }
+}
 boot();

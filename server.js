@@ -10,6 +10,7 @@ const store = require('./lib/store');
 const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
+const gate = require('./lib/gate');
 
 const PORT = Number(process.env.PORT || 7749);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -126,8 +127,21 @@ const routes = [
   }],
 
   ['GET /api/projects/:id', async (req, res, params) => {
-    try { send(res, 200, store.loadProject(params.id)); }
+    try { send(res, 200, projectForClient(store.loadProject(params.id))); }
     catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  ['POST /api/projects/:id/restore', async (req, res, params) => {
+    try {
+      const body = await readBody(req);
+      const project = store.loadProject(params.id);
+      const version = (project.versions || []).find((x) => x.v === Number(body.v));
+      if (!version) return send(res, 404, { error: 'Version not found' });
+      project.artifact = { html: version.html, overrides: (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} } };
+      const v = pushVersion(project, `Restored v${version.v} — ${version.note}`);
+      store.saveProject(project);
+      send(res, 200, { ok: true, html: version.html, restoredFrom: version.v, version: v });
+    } catch { send(res, 404, { error: 'Project not found' }); }
   }],
 
   ['DELETE /api/projects/:id', async (req, res, params) => {
@@ -161,6 +175,11 @@ const routes = [
 
   ['GET /api/design-systems', async (req, res) => send(res, 200, { systems: store.listSystems() })],
 
+  ['GET /api/design-systems/:id', async (req, res, params) => {
+    try { send(res, 200, store.loadSystem(params.id)); }
+    catch { send(res, 404, { error: 'Design system not found' }); }
+  }],
+
   ['POST /api/design-systems', async (req, res) => {
     const body = await readBody(req);
     if (body.css) {
@@ -193,13 +212,18 @@ const routes = [
     try {
       const messages = prompt.harnessGenerateMessages(body);
       const raw = await gateway.chat(modelCfg(), messages, { temperature: 0.7 });
-      const html = gateway.extractHtml(raw);
-      if (!html) return send(res, 502, { error: 'Model returned no HTML document' });
+      const html0 = gateway.extractHtml(raw);
+      if (!html0) return send(res, 502, { error: 'Model returned no HTML document' });
+      const { html: gated, report } = await gateLoop(html0, body.designSystemId);
+      const { html, suggestions } = extractSuggestions(gated);
       const project = store.createProject(body.name || body.brief.slice(0, 60), body.designSystemId);
       project.chat.push({ role: 'user', content: body.brief });
       project.artifact = { html, overrides: { vars: {}, texts: {} } };
+      project.gate = report;
+      project.suggestions = suggestions;
+      pushVersion(project, body.brief);
       store.saveProject(project);
-      send(res, 200, { projectId: project.id, html });
+      send(res, 200, { projectId: project.id, html, gate: report, suggestions });
     } catch (e) { send(res, 502, { error: e.message }); }
   }],
 
@@ -236,19 +260,24 @@ async function handleRefine(req, res) {
       onDelta: acc.onDelta,
       temperature: 0.4,
     });
-    const html = gateway.extractHtml(full);
-    if (!html) {
+    const html0 = gateway.extractHtml(full);
+    if (!html0) {
       project.chat.push({ role: 'assistant', content: full });
       store.saveProject(project);
       sse(res, { type: 'chat', text: full, projectId: project.id });
     } else {
+      const { html: gated, report } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e));
+      const { html, suggestions } = extractSuggestions(gated);
       project.artifact = {
         html,
         overrides: mergeOverrides(project.artifact.overrides, body.overrides),
       };
-      project.chat.push({ role: 'assistant', content: 'Updated the design.' });
+      project.gate = report;
+      project.suggestions = suggestions;
+      const v = pushVersion(project, body.comment || body.text || body.instruction || 'refinement');
+      project.chat.push({ role: 'assistant', content: `Updated to v${v}.` });
       store.saveProject(project);
-      sse(res, { type: 'done', html, projectId: project.id });
+      sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
@@ -279,6 +308,55 @@ function mergeOverrides(prev, next) {
   };
 }
 
+/* Version history: every model write snapshots the artifact. */
+function pushVersion(project, note) {
+  if (!project.artifact || !project.artifact.html) return null;
+  project.versions = project.versions || [];
+  const v = project.versions.length + 1;
+  project.versions.push({ v, note: String(note || '').slice(0, 90), ts: Date.now(), html: project.artifact.html });
+  if (project.versions.length > 20) project.versions = project.versions.slice(-20);
+  return v;
+}
+
+/* The model may append <!-- dh-suggestions: a || b || c --> — pull it out. */
+function extractSuggestions(html) {
+  const m = html.match(/<!--\s*dh-suggestions:\s*([\s\S]*?)-->/i);
+  if (!m) return { html, suggestions: null };
+  const suggestions = m[1].split('||').map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  return { html: html.replace(m[0], '').trim(), suggestions: suggestions.length ? suggestions : null };
+}
+
+function projectForClient(project) {
+  const out = JSON.parse(JSON.stringify(project));
+  if (out.versions) out.versions = out.versions.map(({ html, ...rest }) => rest);
+  return out;
+}
+
+/*
+ * The gate loop: after a model writes an artifact, check it (static + rendered)
+ * and allow ONE bounded auto-fix round if there are must-fix findings.
+ * The artifact the user sees has either passed or carries an honest report.
+ */
+async function gateLoop(html, designSystemId, sseFn) {
+  const system = designsystem.get(designSystemId);
+  let report = await gate.run(html, system);
+  let rounds = 1;
+  if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
+  if (!report.pass) {
+    const provider = modelCfg();
+    const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId);
+    const fixed = await gateway.chatStream(provider, fixMessages, { temperature: 0.3 });
+    const fixedHtml = gateway.extractHtml(fixed);
+    if (fixedHtml) {
+      html = fixedHtml;
+      rounds = 2;
+      report = await gate.run(html, system);
+      if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
+    }
+  }
+  return { html, report: { ...report, rounds } };
+}
+
 /* Streaming generate: SSE to the browser. */
 async function handleGenerate(req, res) {
   const body = await readBody(req);
@@ -295,17 +373,22 @@ async function handleGenerate(req, res) {
   try {
     const provider = modelCfg();
     const full = await gateway.chatStream(provider, messages, { onDelta: acc.onDelta, temperature: 0.7 });
-    const html = gateway.extractHtml(full);
-    if (!html) {
+    const html0 = gateway.extractHtml(full);
+    if (!html0) {
       // Conversational reply (greeting, question, clarification) — not a design.
       project.chat.push({ role: 'assistant', content: full });
       store.saveProject(project);
       sse(res, { type: 'chat', text: full, projectId: project.id });
     } else {
+      const { html: gated, report } = await gateLoop(html0, body.designSystemId || project.designSystemId, (e) => sse(res, e));
+      const { html, suggestions } = extractSuggestions(gated);
       project.artifact = { html, overrides: { vars: {}, texts: {} } };
-      project.chat.push({ role: 'assistant', content: 'Generated the first version.' });
+      project.gate = report;
+      project.suggestions = suggestions;
+      const v = pushVersion(project, body.brief);
+      project.chat.push({ role: 'assistant', content: `Generated v${v}.` });
       store.saveProject(project);
-      sse(res, { type: 'done', html, projectId: project.id });
+      sse(res, { type: 'done', html, projectId: project.id, gate: report, version: v, suggestions });
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });

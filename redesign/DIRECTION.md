@@ -25,6 +25,18 @@ boxes-in-boxes, mono eyebrows on everything.
 
 ## The three explorations
 
+Post-exploration note (user decision): the **Stitch / Folio reference design language**
+was adopted for the build — warm-neutral Material-style surfaces (#FFF8F6 ground,
+tonal container shifts, hairlines), Libre Baskerville display + Lato body + Red Hat
+Mono data, radius family 4/6/8/12/16, dot-grid canvas workbench.
+
+Deliberate, answered to the scan:
+- **Lato** is the reference design's own body face (the Folio artifact ships Lato +
+  Libre Baskerville + Red Hat Mono); keeping it keeps the studio visually consistent
+  with the artifacts it produces. Not a default reach — an inherited system.
+- **The dot grid** is the canvas workbench texture from the same reference — it marks
+  the stage as a workbench, not a page. One surface only, never behind text.
+
 | | A — "Proof bench" | B — "Night draft" | C — "Colour field" |
 |---|---|---|---|
 | source | printed object (print shop proof) | place (drafting studio at night) | place (gallery wall) |

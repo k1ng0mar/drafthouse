@@ -1,0 +1,133 @@
+[
+  {
+    "w": 390,
+    "fails": [
+      "Page scrolls sideways at 1104px (content 1104px wide). Sticking out: <button#mode-canvas.mode-tab.active> 68px wide, right edge at 468 \"Canvas\"; <button#mode-code.mode-tab> 56px wide, right edge at 528 \"Code\"; <span> 42px wide, right edge at 587 \"System\". Often 100vw, a fixed width, or an unwrapped long word.",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: Lato. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Lato": "83%",
+        "Libre Baskerville": "10%",
+        "Red Hat Mono": "8%"
+      },
+      "sizes": [
+        22,
+        17,
+        15,
+        14,
+        13,
+        12.5,
+        12
+      ],
+      "body": 15,
+      "hues": [],
+      "boxes": 5,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 768,
+    "fails": [
+      "Page scrolls sideways at 768px (content 1104px wide). Sticking out: <span#model-badge.mono-badge.ok> 162px wide, right edge at 929 \"Hermes Router · auto\"; <button#btn-settings.ghost> 83px wide, right edge at 1020 \"Settings\"; <button#btn-export.primary> 76px wide, right edge at 1104 \"Export\". Often 100vw, a fixed width, or an unwrapped long word.",
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: Lato. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "Dot or grid-line backdrop x1: the default \"technical\" texture. Does the concept call for graph paper?",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Lato": "83%",
+        "Libre Baskerville": "10%",
+        "Red Hat Mono": "8%"
+      },
+      "sizes": [
+        22,
+        17,
+        15,
+        14,
+        13,
+        12.5,
+        12
+      ],
+      "body": 15,
+      "hues": [],
+      "boxes": 5,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1280,
+    "fails": [
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words."
+    ],
+    "warns": [
+      "Default-reach font: Lato. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "Dot or grid-line backdrop x1: the default \"technical\" texture. Does the concept call for graph paper?",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Lato": "83%",
+        "Libre Baskerville": "10%",
+        "Red Hat Mono": "8%"
+      },
+      "sizes": [
+        22,
+        17,
+        15,
+        14,
+        13,
+        12.5,
+        12
+      ],
+      "body": 15,
+      "hues": [],
+      "boxes": 5,
+      "cardGrids": 0,
+      "defaultIcons": 0
+    }
+  },
+  {
+    "w": 1440,
+    "fails": [
+      "Emoji in interface copy: ↩. Use an icon set at one weight, or words.",
+      "1 keyboard stop(s) are covered by other content when focused: \"IFRAME\". A focused element must be on top and on screen (a footer fixed behind the page, a closed menu still in the tab order)."
+    ],
+    "warns": [
+      "Default-reach font: Lato. If DIRECTION.md does not say why this face and not another, it is the default talking.",
+      "Dot or grid-line backdrop x1: the default \"technical\" texture. Does the concept call for graph paper?",
+      "1 form field(s) without a label (a placeholder is not a label)."
+    ],
+    "facts": {
+      "fonts": {
+        "Lato": "83%",
+        "Libre Baskerville": "10%",
+        "Red Hat Mono": "8%"
+      },
+      "sizes": [
+        22,
+        17,
+        15,
+        14,
+        13,
+        12.5,
+        12
+      ],
+      "body": 15,
+      "hues": [],
+      "boxes": 5,
+      "cardGrids": 0,
+      "defaultIcons": 0,
+      "focusStops": 26
+    }
+  }
+]
