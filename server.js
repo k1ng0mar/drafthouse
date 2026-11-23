@@ -97,38 +97,161 @@ const routes = [
     const home = os.homedir();
     const mcpPath = path.join(__dirname, 'mcp-server.js');
 
-    // --- agent harnesses: binary on PATH + config dir ---
-    // Harnesses are DRIVERS (they can drive the editor via MCP). Model
-    // endpoints are separate services — never conflate a harness with an
-    // endpoint that merely lives on the same machine or appears in its config.
-    const HARNESS_DEFS = [
-      { id: 'hermes', name: 'Hermes', bin: 'hermes', dir: '.hermes', note: 'Agent binary. The router service (if running) is listed separately under model endpoints.' },
-      { id: 'pantheon', name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', note: 'Its gateway speaks OpenAI-compatible on :18789 — see model endpoints (needs its gateway key).' },
-      { id: 'opencode', name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', note: 'Its config may reference model endpoints — any found are listed separately below, on their own merits.' },
-      { id: 'codex', name: 'Codex', bin: 'codex', dir: '.codex', note: 'ChatGPT OAuth — no direct API.' },
-      { id: 'copilot', name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', note: 'GitHub OAuth — no direct API.' },
-      { id: 'claude', name: 'Claude Code', bin: 'claude', dir: '.claude', note: 'OAuth — no direct API.' },
-      { id: 'gemini', name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', note: 'OAuth — no direct API.' },
-      { id: 'goose', name: 'Goose', bin: 'goose', dir: '.config/goose', note: '' },
-    ];
+    // --- agent harnesses: CATCH-ALL detection ---
+    // Harnesses are DRIVERS (they can drive the editor via MCP). We find them
+    // by behavior, not by a hardcoded list:
+    //   1. config-dir sweep: any home/config dir holding MCP-shaped config
+    //   2. PATH binary sweep: probe --help for self-reported MCP support
+    // The known list below is only a naming/notes overlay for friends we
+    // recognize — anything else shows up as "discovered".
+    const HARNESS_DEFS = {
+      hermes: { name: 'Hermes', bin: 'hermes', dir: '.hermes', note: 'Agent binary. The router service (if running) is listed separately under model endpoints.' },
+      pantheon: { name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', note: 'Its gateway speaks OpenAI-compatible on :18789 — see model endpoints (needs its gateway key).' },
+      opencode: { name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', note: 'Its config may reference model endpoints — any found are listed separately below, on their own merits.' },
+      codex: { name: 'Codex', bin: 'codex', dir: '.codex', note: 'ChatGPT OAuth — no direct API.' },
+      copilot: { name: 'Copilot CLI', bin: 'copilot', dir: '.copilot', note: 'GitHub OAuth — no direct API.' },
+      claude: { name: 'Claude Code', bin: 'claude', dir: '.claude', note: 'OAuth — no direct API.' },
+      gemini: { name: 'Gemini CLI', bin: 'gemini', dir: '.gemini', note: 'OAuth — no direct API.' },
+      goose: { name: 'Goose', bin: 'goose', dir: '.config/goose', note: '' },
+      aider: { name: 'Aider', bin: 'aider', dir: '.aider', note: '' },
+      crush: { name: 'Crush', bin: 'crush', dir: '.config/crush', note: '' },
+      'cursor-agent': { name: 'Cursor Agent', bin: 'cursor-agent', dir: '.cursor', note: '' },
+      amp: { name: 'Amp', bin: 'amp', dir: '.amp', note: '' },
+      droid: { name: 'Factory Droid', bin: 'droid', dir: '.factory', note: '' },
+      qwen: { name: 'Qwen Code', bin: 'qwen', dir: '.qwen', note: '' },
+      kimi: { name: 'Kimi CLI', bin: 'kimi', dir: '.kimi', note: '' },
+      zed: { name: 'Zed', bin: 'zed', dir: '.config/zed', note: '' },
+    };
     const wireSnippets = {
       claude: `claude mcp add drafthouse -- node ${mcpPath}`,
       codex: `[mcp_servers.drafthouse]\ncommand = "node"\nargs = ["${mcpPath}"]  # in ~/.codex/config.toml`,
       opencode: `"mcp": { "drafthouse": { "type": "local", "command": ["node", "${mcpPath}"] } }  # in ~/.config/opencode/opencode.json`,
       copilot: `"drafthouse": { "command": "node", "args": ["${mcpPath}"] }  # in ~/.copilot/mcp-config.json`,
     };
-    const harnesses = HARNESS_DEFS.map((h) => {
+
+    // (1) config-dir sweep: MCP-shaped config anywhere in home or ~/.config/*
+    function findMcpMarker(dir) {
+      try {
+        for (const f of fs.readdirSync(dir)) {
+          const fp = path.join(dir, f);
+          let st; try { st = fs.statSync(fp); } catch { continue; }
+          if (!st.isFile()) continue;
+          // name-based match: only real config files, no locks/logs/caches
+          if (/mcp/i.test(f) && /\.(json|toml|ya?ml)$/i.test(f) && !/\.(lock|log|pid|bak|tmp)$/i.test(f)) return f;
+          if (st.size < 262144 && /\.(json|toml)$/.test(f) && !/\.(lock|log|pid|bak|tmp)$/i.test(f)) {
+            try {
+              const txt = fs.readFileSync(fp, 'utf8');
+              if (/\[?"?mcp[_-]?servers"?\]?/i.test(txt) || /"mcp"\s*:/i.test(txt)) return f;
+            } catch {}
+          }
+        }
+      } catch {}
+      return null;
+    }
+    const SKIP_DIRS = new Set(['.cache', '.npm', '.nvm', '.cargo', '.rustup', '.local', '.git', '.gnupg', '.ssh', '.pki', '.dbus', '.java', '.android', '.docker', '.kube', '.ms-playwright', '.bun', '.deno', '.config/systemd']);
+    const dirCandidates = new Map(); // key: relative dir label → {dir, marker}
+    const sweep = (base, prefix) => {
+      let entries = []; try { entries = fs.readdirSync(base); } catch { return; }
+      for (const e of entries) {
+        if (prefix === '' && !e.startsWith('.')) continue; // home: dotdirs only
+        const fp = path.join(base, e);
+        let st; try { st = fs.statSync(fp); } catch { continue; }
+        if (!st.isDirectory()) continue;
+        const rel = prefix ? prefix + '/' + e : e;
+        if (SKIP_DIRS.has(rel) || SKIP_DIRS.has(e)) continue;
+        const marker = findMcpMarker(fp);
+        if (marker) dirCandidates.set(rel, { dir: fp, marker, rel });
+      }
+    };
+    sweep(home, '');
+    sweep(path.join(home, '.config'), '.config');
+
+    // (2) PATH binary sweep: user-writable dirs first, probe --help for MCP
+    function pathBinaries() {
+      const dirs = (process.env.PATH || '').split(':').filter(Boolean);
+      const pri = dirs.filter((d) => d.startsWith(home) || d === '/usr/local/bin' || d.startsWith('/opt') || d === '/snap/bin');
+      const rest = dirs.filter((d) => !pri.includes(d));
+      const seen = new Set(); const out = [];
+      for (const d of [...pri, ...rest]) {
+        let entries = []; try { entries = fs.readdirSync(d); } catch { continue; }
+        for (const e of entries) {
+          if (seen.has(e)) continue; seen.add(e);
+          const fp = path.join(d, e);
+          try {
+            const st = fs.statSync(fp);
+            fs.accessSync(fp, fs.constants.X_OK);
+            if (st.isFile()) out.push({ name: e, path: fp, dir: d });
+          } catch {}
+        }
+      }
+      return out;
+    }
+    const { execFile } = require('child_process');
+    const probeHelp = (binPath) => new Promise((resolve) => {
+      const child = execFile(binPath, ['--help'], { timeout: 1500 }, (err, stdout, stderr) => {
+        const txt = ((stdout || '') + (stderr || ''));
+        resolve({ mentionsMcp: /mcp/i.test(txt), mentionsAgent: /\bagent\b/i.test(txt) });
+      });
+      child.on('error', () => resolve({ mentionsMcp: false, mentionsAgent: false }));
+    });
+
+    // assemble: known defs first, then discoveries
+    const found = new Map();
+    const knownDirs = new Set(Object.values(HARNESS_DEFS).map((h) => path.join(home, h.dir)));
+    for (const [id, h] of Object.entries(HARNESS_DEFS)) {
       let bin = null;
       try { bin = execFileSync('which', [h.bin], { encoding: 'utf8' }).trim(); } catch {}
-      const hasDir = fs.existsSync(path.join(home, h.dir));
-      if (!bin && !hasDir) return null;
-      return {
-        id: h.id, name: h.name,
-        bin: bin || null, configDir: hasDir ? path.join(home, h.dir) : null,
-        note: h.note,
-        wire: wireSnippets[h.id] || `Register as an MCP stdio server: node ${mcpPath}`,
-      };
-    }).filter(Boolean);
+      const cfgDir = path.join(home, h.dir);
+      const hasDir = fs.existsSync(cfgDir);
+      if (!bin && !hasDir) continue;
+      const marker = hasDir ? findMcpMarker(cfgDir) : null;
+      found.set(id, {
+        id, name: h.name, bin: bin || null, configDir: hasDir ? cfgDir : null,
+        driver: true, known: true, marker: marker || null,
+        evidence: marker ? `MCP config in ${h.dir}` : 'known harness',
+        note: h.note, wire: wireSnippets[id] || `Register as an MCP stdio server: node ${mcpPath}`,
+      });
+    }
+    for (const [, c] of dirCandidates) {
+      if (knownDirs.has(c.dir)) continue; // already covered by a known def
+      const guessId = path.basename(c.rel).replace(/^\./, '');
+      if (found.has(guessId) || HARNESS_DEFS[guessId]) continue;
+      found.set(guessId, {
+        id: guessId, name: guessId, bin: null, configDir: c.dir,
+        driver: true, known: false, marker: c.marker,
+        evidence: `MCP config: ${c.marker}`,
+        note: 'Found by config sweep — not in the known list. Can drive the editor via MCP if it speaks it.',
+        wire: `Register as an MCP stdio server: node ${mcpPath}`,
+      });
+    }
+    // binary sweep: unknown names only, capped, prioritized.
+    // Skip MCP *servers* (they are tools, not drivers) and versioned duplicates.
+    const knownBinNames = new Set([...Object.values(HARNESS_DEFS).map((h) => h.bin), ...[...found.values()].map((h) => h.id)]);
+    const looksLikeServer = (n) => /(^|[-_.])mcp([-_.]?server)?$/i.test(n) || /mcp[-_.]?server/i.test(n);
+    const baseName = (n) => n.replace(/\.pip-[\w.-]+$/i, '').replace(/\.\d+(\.\d+)+.*$/, '');
+    const seenBases = new Set([...knownBinNames]);
+    const bins = pathBinaries().filter((b) => {
+      if (!b.dir.startsWith(home)) return false;
+      const base = baseName(b.name);
+      if (knownBinNames.has(b.name) || seenBases.has(base)) return false;
+      if (looksLikeServer(b.name)) return false;
+      return true;
+    });
+    const probes = bins.slice(0, 40);
+    const probeResults = await Promise.all(probes.map(async (b) => ({ b, r: await probeHelp(b.path) })));
+    for (const { b, r } of probeResults) {
+      if (!r.mentionsMcp) continue;
+      const base = baseName(b.name);
+      seenBases.add(base);
+      found.set(base, {
+        id: base, name: base, bin: b.path, configDir: null,
+        driver: true, known: false, marker: null,
+        evidence: '--help mentions MCP',
+        note: 'Found by binary sweep — its --help mentions MCP.',
+        wire: `Register as an MCP stdio server: node ${mcpPath}`,
+      });
+    }
+    const harnesses = [...found.values()];
 
     // --- model endpoints: ports + env keys + harness configs ---
     const candidates = [

@@ -99,7 +99,8 @@ async function scan() {
       nm.textContent = h.name;
       const badges = document.createElement('span');
       badges.className = 'harness-badges';
-      badges.innerHTML = `<span class="badge">drives editor via MCP</span>`;
+      badges.innerHTML = `<span class="badge">drives editor via MCP</span>`
+        + (h.known ? '' : ` <span class="badge partial" title="${esc(h.evidence)}">discovered</span>`);
       sum.append(nm, badges);
       const note = document.createElement('div');
       note.className = 'harness-note';
