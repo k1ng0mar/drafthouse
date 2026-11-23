@@ -1,0 +1,759 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Folio — Design Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#6B5B55',
+        'light-on-primary': '#FFF6F3',
+        'light-primary-container': '#F5DED6',
+        'light-on-primary-container': '#5E4E49',
+        'light-secondary': '#665D5A',
+        'light-on-secondary': '#FFF7F5',
+        'light-secondary-container': '#EDE0DC',
+        'light-on-secondary-container': '#58504D',
+        'light-tertiary': '#77593B',
+        'light-on-tertiary': '#FFF7F3',
+        'light-tertiary-container': '#FBD3AC',
+        'light-on-tertiary-container': '#63472A',
+        'light-error': '#9F403D',
+        'light-on-error': '#FFF7F6',
+        'light-error-container': '#FE8983',
+        'light-on-error-container': '#752121',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#37312F',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#E3D8D4',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF2F0',
+        'light-surface-container': '#F5ECE9',
+        'light-surface-container-high': '#F0E6E3',
+        'light-surface-container-highest': '#EBE0DD',
+        'light-on-surface': '#37312F',
+        'light-surface-variant': '#EBE0DD',
+        'light-on-surface-variant': '#655E5B',
+        'light-outline': '#817976',
+        'light-outline-variant': '#B9B0AD',
+        'light-inverse-surface': '#100E0D',
+        'light-inverse-on-surface': '#A19C9A',
+        'light-inverse-primary': '#FBE3DB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#D8C2BA',
+        'dark-on-primary': '#4C3D38',
+        'dark-primary-container': '#53433E',
+        'dark-on-primary-container': '#E2CCC4',
+        'dark-secondary': '#A69C98',
+        'dark-on-secondary': '#251F1C',
+        'dark-secondary-container': '#413A37',
+        'dark-on-secondary-container': '#C9BDB9',
+        'dark-tertiary': '#FFE3CB',
+        'dark-on-tertiary': '#6C5032',
+        'dark-tertiary-container': '#FBD3AC',
+        'dark-on-tertiary-container': '#63472A',
+        'dark-error': '#EE7D77',
+        'dark-on-error': '#490106',
+        'dark-error-container': '#7F2927',
+        'dark-on-error-container': '#FF9993',
+        'dark-background': '#100E0D',
+        'dark-on-background': '#EEE3E0',
+        'dark-surface': '#100E0D',
+        'dark-surface-dim': '#100E0D',
+        'dark-surface-bright': '#312B29',
+        'dark-surface-container-lowest': '#000000',
+        'dark-surface-container-low': '#161312',
+        'dark-surface-container': '#1C1918',
+        'dark-surface-container-high': '#231F1D',
+        'dark-surface-container-highest': '#2A2523',
+        'dark-on-surface': '#EEE3E0',
+        'dark-surface-variant': '#2A2523',
+        'dark-on-surface-variant': '#B2A9A6',
+        'dark-outline': '#7C7471',
+        'dark-outline-variant': '#4D4744',
+        'dark-inverse-surface': '#FFF8F6',
+        'dark-inverse-on-surface': '#585453',
+        'dark-inverse-primary': '#6C5B55',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Libre Baskerville"', 'sans-serif'],
+        'headline': ['"Libre Baskerville"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '140ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;500;600;700&amp;family=Libre+Baskerville:wght@400;700&amp;family=Red+Hat+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .canvas-dot-grid {
+      background-image: radial-gradient(#B9B0AD 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-tertiary-container selection:text-light-on-tertiary-container">
+  <div class="min-h-[1024px] flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Studio Header -->
+    <header class="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md bg-light-surface-container-low border-b border-light-outline-variant">
+      <!-- Brand & Project Title -->
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded bg-light-primary text-light-on-primary font-headline text-title-md">F</span>
+          <span class="font-headline text-title-lg text-light-on-surface">Folio</span>
+        </div>
+        <span class="text-light-outline-variant" aria-hidden="true">/</span>
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <h1 class="font-title text-title-md text-light-on-surface">Kinto Ceramics — Spring Editorial</h1>
+          <span class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-high border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant tabular-nums">v3</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (Canvas / Prototype / Code) -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Workspace mode" class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container-high border border-light-outline-variant">
+          <button role="tab" id="mode-tab-canvas" aria-selected="true" aria-controls="mode-panel-canvas" tabindex="0" onclick="switchWorkspaceMode(&#39;canvas&#39;)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-md">Canvas</span>
+          </button>
+          <button role="tab" id="mode-tab-prototype" aria-selected="false" aria-controls="mode-panel-prototype" tabindex="-1" onclick="switchWorkspaceMode(&#39;prototype&#39;)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-md">Prototype</span>
+          </button>
+          <button role="tab" id="mode-tab-code" aria-selected="false" aria-controls="mode-panel-code" tabindex="-1" onclick="switchWorkspaceMode(&#39;code&#39;)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">code</span>
+            <span data-design-text-token="label-md">Code</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collaboration & Export -->
+      <div class="flex items-center gap-gutter-md">
+        <div class="hidden sm:flex items-center -space-x-1.5" aria-label="Active collaborators">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-light-primary-container text-light-on-primary-container border border-light-surface-container-lowest font-label text-label-sm" title="Maya Lin">ML</span>
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-light-tertiary-container text-light-on-tertiary-container border border-light-surface-container-lowest font-label text-label-sm" title="Alex Kim">AK</span>
+        </div>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="toggleCommentPopover()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-high transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px] text-light-tertiary" aria-hidden="true">chat_bubble_outline</span>
+          <span class="font-label text-label-md" data-design-text-token="label-md">1 comment</span>
+        </button>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="toggleExportMenu()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Export</span>
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">expand_more</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Export Dropdown Panel (Hidden by default) -->
+    <div id="export-menu" class="hidden fixed right-6 top-16 z-40 w-64 rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-md">
+      <p class="font-label text-label-md text-light-on-surface-variant mb-gutter-sm">Hand off selected artboard</p>
+      <div class="flex flex-col gap-gutter-xs">
+        <button type="button" onclick="toggleExportMenu()" class="flex items-center justify-between w-full px-gutter-md py-gutter-sm rounded hover:bg-light-surface-container-low text-left transition-colors duration-state-change">
+          <span class="font-label text-label-lg text-light-on-surface">Export to Figma</span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">.fig</span>
+        </button>
+        <button type="button" onclick="toggleExportMenu()" class="flex items-center justify-between w-full px-gutter-md py-gutter-sm rounded hover:bg-light-surface-container-low text-left transition-colors duration-state-change">
+          <span class="font-label text-label-lg text-light-on-surface">Download HTML + Tailwind</span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">.zip</span>
+        </button>
+        <button type="button" onclick="toggleExportMenu()" class="flex items-center justify-between w-full px-gutter-md py-gutter-sm rounded hover:bg-light-surface-container-low text-left transition-colors duration-state-change">
+          <span class="font-label text-label-lg text-light-on-surface">Copy design tokens</span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">JSON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Two-Area Workspace -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[380px_1fr] min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- 1. Conversational Workspace Rail -->
+      <aside class="bg-light-surface-container-low border-b lg:border-b-0 lg:border-r border-light-outline-variant flex flex-col justify-between min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="flex flex-col flex-1">
+          <!-- Rail Tabs: Assistant / History / Assets -->
+          <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="px-gutter-xl pt-gutter-lg">
+            <div role="tablist" aria-label="Conversational workspace sections" class="flex items-center gap-gutter-xl border-b border-light-outline-variant">
+              <button role="tab" id="rail-tab-assistant" aria-selected="true" aria-controls="rail-panel-assistant" tabindex="0" onclick="switchRailTab(&#39;assistant&#39;)" class="pb-gutter-md border-b-2 border-light-on-surface text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Assistant</span>
+              </button>
+              <button role="tab" id="rail-tab-history" aria-selected="false" aria-controls="rail-panel-history" tabindex="-1" onclick="switchRailTab(&#39;history&#39;)" class="pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">History</span>
+              </button>
+              <button role="tab" id="rail-tab-assets" aria-selected="false" aria-controls="rail-panel-assets" tabindex="-1" onclick="switchRailTab(&#39;assets&#39;)" class="pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Assets</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Assistant Panel -->
+          <div role="tabpanel" id="rail-panel-assistant" aria-labelledby="rail-tab-assistant" class="flex-1 flex flex-col gap-gutter-lg p-gutter-xl">
+            <!-- Conversation Thread -->
+            <div id="conversation-thread" class="flex flex-col gap-gutter-lg">
+              <!-- User Instruction 1 -->
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-light-on-surface">You</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">11:12 AM</span>
+                </div>
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
+                  <p class="font-body text-body-md text-light-on-surface text-pretty">
+                    Create an editorial product hero for Kinto&#39;s stoneware collection. Warm neutrals, serif headline, generous whitespace.
+                  </p>
+                  <div class="mt-gutter-sm inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container border border-light-outline-variant">
+                    <span class="material-symbols-outlined text-[14px] text-light-tertiary" aria-hidden="true">description</span>
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant">brand-guide.pdf</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AI Response 1 -->
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-light-tertiary">Folio Collaborator</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">v2</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                  Generated Desktop (1280 × 800) and Mobile (390 × 844) artboards using a 12-column editorial grid, Libre Baskerville display type, and warm travertine surfaces.
+                </p>
+              </div>
+
+              <!-- User Instruction 2 -->
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-light-on-surface">You</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">11:18 AM</span>
+                </div>
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
+                  <p class="font-body text-body-md text-light-on-surface text-pretty">
+                    Make the ceramic vessel photo larger and replace the solid button with an underlined editorial link.
+                  </p>
+                </div>
+              </div>
+
+              <!-- AI Response 2 -->
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-light-tertiary">Folio Collaborator</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">v3 · Current</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                  Updated both artboards to v3: expanded the 4:3 still-life frame to 7 columns and replaced the solid CTA with an underlined editorial link.
+                </p>
+              </div>
+            </div>
+
+            <!-- Contextual Prompt Suggestions -->
+            <div class="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant">
+              <span class="font-label text-label-sm text-light-on-surface-variant">Suggested next steps</span>
+              <div class="flex flex-col gap-gutter-sm">
+                <button type="button" onclick="fillPrompt(&#39;Generate a dark-mode variation for evening browsing&#39;)" class="text-left rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-sm hover:border-light-tertiary hover:bg-light-surface-container transition-colors duration-state-change">
+                  <span class="font-body text-body-md text-light-on-surface">Generate dark-mode variation</span>
+                </button>
+                <button type="button" onclick="fillPrompt(&#39;Add a product detail artboard linked from the hero CTA&#39;)" class="text-left rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-sm hover:border-light-tertiary hover:bg-light-surface-container transition-colors duration-state-change">
+                  <span class="font-body text-body-md text-light-on-surface">Add linked product detail artboard</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- History Panel (Hidden by default) -->
+          <div role="tabpanel" id="rail-panel-history" aria-labelledby="rail-tab-history" hidden class="flex-1 flex flex-col gap-gutter-md p-gutter-xl">
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface-container-lowest border border-light-tertiary p-gutter-lg">
+              <header class="flex items-center justify-between mb-gutter-xs">
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">v3 · Current</h3>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">11:18 AM</span>
+              </header>
+              <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                Expanded 4:3 still-life frame to 7 columns and switched CTA to underlined editorial link.
+              </p>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg">
+              <header class="flex items-center justify-between mb-gutter-xs">
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">v2 · Grid Refinement</h3>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">11:14 AM</span>
+              </header>
+              <p class="font-body text-body-md text-light-on-surface-variant mb-gutter-md" data-design-text-token="body-md">
+                Added mobile 390 × 844 artboard and unified 24px outer margins.
+              </p>
+              <footer class="flex items-center justify-end gap-gutter-sm">
+                <button type="button" class="px-gutter-md py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-high font-label text-label-md">
+                  <span data-design-text-token="label-md">Restore v2</span>
+                </button>
+              </footer>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg">
+              <header class="flex items-center justify-between mb-gutter-xs">
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">v1 · Initial Composition</h3>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">11:12 AM</span>
+              </header>
+              <p class="font-body text-body-md text-light-on-surface-variant mb-gutter-md" data-design-text-token="body-md">
+                Initial hero layout generated from brand-guide.pdf.
+              </p>
+              <footer class="flex items-center justify-end gap-gutter-sm">
+                <button type="button" class="px-gutter-md py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-high font-label text-label-md">
+                  <span data-design-text-token="label-md">Restore v1</span>
+                </button>
+              </footer>
+            </article>
+          </div>
+
+          <!-- Assets & Context Panel (Hidden by default) -->
+          <div role="tabpanel" id="rail-panel-assets" aria-labelledby="rail-tab-assets" hidden class="flex-1 flex flex-col gap-gutter-md p-gutter-xl">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface">Project context</span>
+              <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md text-light-on-surface hover:bg-light-surface-container-high">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
+                <span>Import</span>
+              </button>
+            </div>
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[18px] text-light-tertiary" aria-hidden="true">description</span>
+                  <div>
+                    <p class="font-label text-label-md text-light-on-surface">brand-guide.pdf</p>
+                    <p class="font-mono text-mono-sm text-light-on-surface-variant">Guidelines · 2.4 MB</p>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[18px] text-light-tertiary" aria-hidden="true">image</span>
+                  <div>
+                    <p class="font-label text-label-md text-light-on-surface">ceramic-vessel-01.jpg</p>
+                    <p class="font-mono text-mono-sm text-light-on-surface-variant">Reference · 4:3</p>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[18px] text-light-tertiary" aria-hidden="true">data_object</span>
+                  <div>
+                    <p class="font-label text-label-md text-light-on-surface">kinto-tokens.json</p>
+                    <p class="font-mono text-mono-sm text-light-on-surface-variant">Design tokens · 14 KB</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prompt Composer -->
+        <div class="p-gutter-lg border-t border-light-outline-variant bg-light-surface-container-low">
+          <form onsubmit="handlePromptSubmit(event)" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md focus-within:border-light-tertiary transition-colors duration-state-change">
+            <label for="prompt-input" class="sr-only">Describe a design change or new artboard</label>
+            <textarea id="prompt-input" rows="2" placeholder="Describe a change, or select an element on the canvas..." class="w-full resize-none border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"></textarea>
+            <div class="mt-gutter-sm pt-gutter-sm border-t border-light-surface-container-high flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Upload reference image, document, or code" title="Attach reference" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-high hover:text-light-on-surface transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
+                </button>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant">Target: 01 · Desktop</span>
+              </div>
+              <button type="submit" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container font-label text-label-md transition-colors duration-state-change">
+                <span>Apply</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_upward</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </aside>
+
+      <!-- 2. Visual Canvas Workspace -->
+      <main class="relative bg-light-surface-container canvas-dot-grid flex flex-col justify-between p-gutter-xl overflow-x-auto">
+
+        <!-- Canvas View Panel -->
+        <div id="mode-panel-canvas" class="flex-1 flex flex-col gap-gutter-xl">
+
+          <!-- Canvas Top Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <!-- Direct Manipulation Tools -->
+            <div class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+              <button type="button" aria-label="Select tool" class="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-high text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">near_me</span>
+              </button>
+              <button type="button" aria-label="Pan canvas" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">pan_tool</span>
+              </button>
+              <button type="button" aria-label="Edit text directly" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">title</span>
+              </button>
+              <button type="button" aria-label="Add comment pin" onclick="toggleCommentPopover()" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_comment</span>
+              </button>
+            </div>
+
+            <!-- Zoom & Variation Controls -->
+            <div class="flex items-center gap-gutter-sm">
+              <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+                <button type="button" aria-label="Zoom out" onclick="adjustZoom(-10)" class="inline-flex items-center justify-center w-6 h-6 rounded text-light-on-surface-variant hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span id="zoom-readout" class="font-mono text-mono-sm text-light-on-surface px-gutter-xs tabular-nums">100%</span>
+                <button type="button" aria-label="Zoom in" onclick="adjustZoom(10)" class="inline-flex items-center justify-center w-6 h-6 rounded text-light-on-surface-variant hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+              <button type="button" onclick="fillPrompt(&#39;Create a layout variation exploring a centered typographic hero&#39;)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-high font-label text-label-md shadow-sm transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px] text-light-tertiary" aria-hidden="true">auto_awesome</span>
+                <span>Generate variation</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Multi-Artboard Canvas Stage -->
+          <div class="flex flex-col xl:flex-row items-start gap-section py-gutter-md">
+
+            <!-- Artboard 01: Selected Desktop Frame -->
+            <section class="flex-1 min-w-0 max-w-2xl flex flex-col gap-gutter-sm">
+              <!-- Artboard Header + Contextual Action Bar -->
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="font-label text-label-md text-light-on-surface">01 · Desktop — Editorial Hero</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1280 × 800</span>
+                </div>
+                <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+                  <button type="button" onclick="fillPrompt(&#39;Refine the headline spacing on Desktop Hero&#39;)" class="px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container-low font-label text-label-sm text-light-on-surface">Edit with AI</button>
+                  <span class="text-light-outline-variant" aria-hidden="true">|</span>
+                  <button type="button" onclick="switchWorkspaceMode(&#39;prototype&#39;)" class="px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container-low font-label text-label-sm text-light-on-surface">Live preview</button>
+                </div>
+              </div>
+
+              <!-- Selected Artboard Frame -->
+              <div class="relative rounded-lg bg-light-surface-container-lowest border-2 border-light-tertiary shadow-sm p-gutter-xl">
+                <!-- Selection Corner Handles -->
+                <span class="absolute -top-1 -left-1 w-2 h-2 bg-light-surface-container-lowest border border-light-tertiary" aria-hidden="true"></span>
+                <span class="absolute -top-1 -right-1 w-2 h-2 bg-light-surface-container-lowest border border-light-tertiary" aria-hidden="true"></span>
+                <span class="absolute -bottom-1 -left-1 w-2 h-2 bg-light-surface-container-lowest border border-light-tertiary" aria-hidden="true"></span>
+                <span class="absolute -bottom-1 -right-1 w-2 h-2 bg-light-surface-container-lowest border border-light-tertiary" aria-hidden="true"></span>
+
+                <!-- Artboard Internal Webpage: Kinto Ceramics -->
+                <div class="flex flex-col gap-gutter-xl">
+                  <!-- Artboard Nav -->
+                  <div class="flex items-center justify-between border-b border-light-surface-container-high pb-gutter-md">
+                    <span class="font-headline text-title-md tracking-wider text-light-on-surface">KINTO</span>
+                    <div class="flex items-center gap-gutter-lg font-label text-label-sm text-light-on-surface-variant">
+                      <span>Objects</span>
+                      <span>Journal</span>
+                      <span>Stockists</span>
+                      <span>Bag (0)</span>
+                    </div>
+                  </div>
+
+                  <!-- Artboard Split Hero -->
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-center">
+                    <div class="md:col-span-5 flex flex-col gap-gutter-md relative">
+                      <span class="font-mono text-mono-sm text-light-tertiary">Spring 2026</span>
+                      <h2 class="font-display text-headline-lg text-light-on-surface">
+                        Quiet stoneware.
+                      </h2>
+                      <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                        Wheel-thrown stoneware finished in raw mineral glazes, shaped for unhurried mornings.
+                      </p>
+                      <div class="pt-gutter-xs">
+                        <a href="#explore" onclick="event.preventDefault(); switchWorkspaceMode(&#39;prototype&#39;)" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface border-b border-light-on-surface pb-0.5 hover:text-light-tertiary hover:border-light-tertiary transition-colors duration-state-change">
+                          <span>Explore the spring collection</span>
+                          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+                        </a>
+                      </div>
+
+                      <!-- Comment Pin #1 -->
+                      <button type="button" aria-label="View comment from Maya Lin" onclick="toggleCommentPopover()" class="absolute -top-2 -right-2 inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-tertiary text-light-on-tertiary font-label text-label-sm shadow-sm hover:bg-light-on-tertiary-container transition-colors duration-state-change">1</button>
+                    </div>
+
+                    <div class="md:col-span-7">
+                      <img src="https://lh3.googleusercontent.com/aida/ALJJyrC9gaui5F8VpLM5kqaHFi1Q4zTpXD0xuJtADoZ6yz0KDA1FlnIfZqHGEur7TQKy5-PQv3bAsUBM0wBUJssIvPkTlhaR-YioPoFOmGIKcEbrDdvrttQXyYv8TyWlV7HvKNnpiUMF3FT4o5_paFkDndyPFWpFMh6mUH3YrkZyXXiANyiMKWnzwwrFLUGceh5KcbYQkmJoHoxibGKK18eXdq3R8ztTUCrgExpdKk8KkVN3OzWZFIdYCog8FAghdn4OKYvt" alt="Handmade matte stoneware ceramic vessel on a warm travertine plinth" class="w-full aspect-[4/3] object-cover rounded-md border border-light-surface-container-high">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Inline Comment Popover -->
+                <div id="comment-popover" class="mt-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-md flex items-start justify-between gap-gutter-md">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <div class="flex items-center gap-gutter-sm">
+                      <span class="font-label text-label-md text-light-on-surface">Maya Lin</span>
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">11:20 AM</span>
+                    </div>
+                    <p class="font-body text-body-md text-light-on-surface-variant">
+                      Line height and image crop feel balanced now. Ready to test the link transition in Prototype mode.
+                    </p>
+                  </div>
+                  <button type="button" onclick="toggleCommentPopover()" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high">
+                    Resolve
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Artboard 02: Sibling Mobile Variation -->
+            <section class="w-full sm:w-72 flex flex-col gap-gutter-sm shrink-0">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant">02 · Mobile — Hero</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">390 × 844</span>
+              </div>
+
+              <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm hover:border-light-outline transition-colors duration-state-change">
+                <div class="flex flex-col gap-gutter-md">
+                  <div class="flex items-center justify-between border-b border-light-surface-container-high pb-gutter-sm">
+                    <span class="font-headline text-title-md text-light-on-surface">KINTO</span>
+                    <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">menu</span>
+                  </div>
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrC9gaui5F8VpLM5kqaHFi1Q4zTpXD0xuJtADoZ6yz0KDA1FlnIfZqHGEur7TQKy5-PQv3bAsUBM0wBUJssIvPkTlhaR-YioPoFOmGIKcEbrDdvrttQXyYv8TyWlV7HvKNnpiUMF3FT4o5_paFkDndyPFWpFMh6mUH3YrkZyXXiANyiMKWnzwwrFLUGceh5KcbYQkmJoHoxibGKK18eXdq3R8ztTUCrgExpdKk8KkVN3OzWZFIdYCog8FAghdn4OKYvt" alt="Stoneware ceramic vessel mobile crop" class="w-full aspect-[4/3] object-cover rounded">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-mono text-mono-sm text-light-tertiary">Spring 2026</span>
+                    <h3 class="font-display text-headline-md text-light-on-surface">Quiet daily forms.</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant">
+                      Wheel-thrown stoneware finished in raw mineral glazes.
+                    </p>
+                    <a href="#explore-mobile" onclick="event.preventDefault(); switchWorkspaceMode(&#39;prototype&#39;)" class="mt-gutter-xs inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface border-b border-light-on-surface self-start pb-0.5">
+                      <span>Explore collection</span>
+                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_forward</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+          </div>
+        </div>
+
+        <!-- Prototype Mode Panel (Hidden by default) -->
+        <div id="mode-panel-prototype" hidden class="flex-1 flex flex-col items-center justify-center gap-gutter-lg py-gutter-xl">
+          <div class="w-full max-w-3xl rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-sm overflow-hidden">
+            <div class="flex items-center justify-between px-gutter-lg py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">Interactive Preview · 01 Desktop</span>
+              <button type="button" onclick="switchWorkspaceMode(&#39;canvas&#39;)" class="font-label text-label-md text-light-on-surface hover:text-light-tertiary">Back to canvas</button>
+            </div>
+            <div class="p-section flex flex-col gap-gutter-xl">
+              <div class="flex items-center justify-between border-b border-light-surface-container-high pb-gutter-md">
+                <span class="font-headline text-title-lg text-light-on-surface">KINTO</span>
+                <div class="flex items-center gap-gutter-lg font-label text-label-md text-light-on-surface-variant">
+                  <span>Objects</span>
+                  <span>Journal</span>
+                  <span>Stockists</span>
+                  <span>Bag (0)</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-center">
+                <div class="md:col-span-5 flex flex-col gap-gutter-md">
+                  <span class="font-mono text-mono-sm text-light-tertiary">Spring 2026</span>
+                  <h2 class="font-display text-headline-lg text-light-on-surface">Quiet daily forms.</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant">
+                    Wheel-thrown stoneware finished in raw mineral glazes, shaped for unhurried mornings.
+                  </p>
+                  <button type="button" class="self-start inline-flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface border-b border-light-on-surface pb-0.5 hover:text-light-tertiary hover:border-light-tertiary">
+                    <span>Explore the spring collection</span>
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+                  </button>
+                </div>
+                <div class="md:col-span-7">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrC9gaui5F8VpLM5kqaHFi1Q4zTpXD0xuJtADoZ6yz0KDA1FlnIfZqHGEur7TQKy5-PQv3bAsUBM0wBUJssIvPkTlhaR-YioPoFOmGIKcEbrDdvrttQXyYv8TyWlV7HvKNnpiUMF3FT4o5_paFkDndyPFWpFMh6mUH3YrkZyXXiANyiMKWnzwwrFLUGceh5KcbYQkmJoHoxibGKK18eXdq3R8ztTUCrgExpdKk8KkVN3OzWZFIdYCog8FAghdn4OKYvt" alt="Handmade matte stoneware ceramic vessel on a warm travertine plinth" class="w-full aspect-[4/3] object-cover rounded-md">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Code Mode Panel (Hidden by default) -->
+        <div id="mode-panel-code" hidden class="flex-1 flex flex-col gap-gutter-lg py-gutter-md max-w-3xl mx-auto w-full">
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden shadow-sm">
+            <div class="flex items-center justify-between px-gutter-lg py-gutter-md bg-light-surface-container-low border-b border-light-outline-variant">
+              <span class="font-label text-label-md text-light-on-surface">Generated Markup · 01 Desktop</span>
+              <button type="button" onclick="switchWorkspaceMode(&#39;canvas&#39;)" class="font-label text-label-md text-light-tertiary hover:underline">Return to canvas</button>
+            </div>
+            <pre class="p-gutter-lg font-mono text-mono-sm text-light-on-surface overflow-x-auto leading-relaxed"><code>&lt;section class=&#34;grid grid-cols-12 gap-gutter-xl items-center bg-light-surface-container-lowest p-gutter-xl&#34;&gt;
+  &lt;div class=&#34;col-span-5 flex flex-col gap-gutter-md&#34;&gt;
+    &lt;span class=&#34;font-mono text-mono-sm text-light-tertiary&#34;&gt;Spring 2026&lt;/span&gt;
+    &lt;h2 class=&#34;font-display text-headline-lg text-light-on-surface&#34;&gt;Quiet daily forms.&lt;/h2&gt;
+    &lt;a href=&#34;#collection&#34; class=&#34;font-label text-label-md border-b border-light-on-surface&#34;&gt;Explore the spring collection&lt;/a&gt;
+  &lt;/div&gt;
+  &lt;div class=&#34;col-span-7&#34;&gt;
+    &lt;img src=&#34;../../images/artboard_ceramic_vessel.jpg&#34; class=&#34;aspect-[4/3] object-cover rounded-md&#34; /&gt;
+  &lt;/div&gt;
+&lt;/section&gt;</code></pre>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    var currentZoom = 100;
+
+    function switchRailTab(tabName) {
+      var tabs = ['assistant', 'history', 'assets'];
+      tabs.forEach(function (name) {
+        var btn = document.getElementById('rail-tab-' + name);
+        var panel = document.getElementById('rail-panel-' + name);
+        var isActive = name === tabName;
+        if (btn) {
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          btn.setAttribute('tabindex', isActive ? '0' : '-1');
+          btn.className = isActive
+            ? 'pb-gutter-md border-b-2 border-light-on-surface text-light-on-surface font-label text-label-lg transition-colors duration-state-change'
+            : 'pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change';
+        }
+        if (panel) {
+          if (isActive) {
+            panel.removeAttribute('hidden');
+          } else {
+            panel.setAttribute('hidden', '');
+          }
+        }
+      });
+    }
+
+    function switchWorkspaceMode(mode) {
+      var modes = ['canvas', 'prototype', 'code'];
+      modes.forEach(function (name) {
+        var btn = document.getElementById('mode-tab-' + name);
+        var panel = document.getElementById('mode-panel-' + name);
+        var isActive = name === mode;
+        if (btn) {
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          btn.setAttribute('tabindex', isActive ? '0' : '-1');
+          btn.className = isActive
+            ? 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm font-label text-label-md transition-colors duration-state-change'
+            : 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change';
+        }
+        if (panel) {
+          if (isActive) {
+            panel.removeAttribute('hidden');
+          } else {
+            panel.setAttribute('hidden', '');
+          }
+        }
+      });
+    }
+
+    function toggleCommentPopover() {
+      var pop = document.getElementById('comment-popover');
+      if (pop) {
+        pop.classList.toggle('hidden');
+      }
+    }
+
+    function toggleExportMenu() {
+      var menu = document.getElementById('export-menu');
+      if (menu) {
+        menu.classList.toggle('hidden');
+      }
+    }
+
+    function adjustZoom(delta) {
+      currentZoom = Math.min(150, Math.max(50, currentZoom + delta));
+      var readout = document.getElementById('zoom-readout');
+      if (readout) {
+        readout.textContent = currentZoom + '%';
+      }
+    }
+
+    function fillPrompt(text) {
+      var input = document.getElementById('prompt-input');
+      if (input) {
+        input.value = text;
+        input.focus();
+      }
+    }
+
+    function handlePromptSubmit(event) {
+      event.preventDefault();
+      var input = document.getElementById('prompt-input');
+      var thread = document.getElementById('conversation-thread');
+      if (!input || !thread) return;
+      var value = input.value.trim();
+      if (!value) return;
+
+      var msg = document.createElement('div');
+      msg.className = 'flex flex-col gap-gutter-sm';
+      msg.innerHTML =
+        '<div class="flex items-center justify-between">' +
+        '<span class="font-label text-label-md text-light-on-surface">You</span>' +
+        '<span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Just now</span>' +
+        '</div>' +
+        '<div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md">' +
+        '<p class="font-body text-body-md text-light-on-surface text-pretty"></p>' +
+        '</div>';
+      msg.querySelector('p').textContent = value;
+      thread.appendChild(msg);
+      input.value = '';
+    }
+  </script>
+
+
+</body></html>
