@@ -73,6 +73,9 @@ vanilla JS, MIT-style freedom, data on your disk.
   *framework*, not a finished design studio: no interview, no gate/critic, no
   design systems, no canvas UX. Drafthouse = OpenDesign's transport layer +
   Claude Design's procedure.
+- Deep dive: research/OPENDESIGN-COMPARE.md — door-by-door reckoning, their Design
+  Jury QA loop (5 panelists, scored rounds), DESIGN.md interop opportunity, and a
+  ranked borrow-list (lint pre-emit gate, SSRF guard, DESIGN.md, PDF export).
 
 ## Honest scorecard
 
