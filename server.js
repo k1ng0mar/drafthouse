@@ -136,6 +136,8 @@ const routes = [
       qwen: { name: 'Qwen Code', bin: 'qwen', dir: '.qwen', note: '' },
       kimi: { name: 'Kimi CLI', bin: 'kimi', dir: '.kimi', note: '' },
       zed: { name: 'Zed', bin: 'zed', dir: '.config/zed', note: '' },
+      'free-pi': { name: 'free-pi', bin: 'free-pi-cli', dir: '.free-pi', note: 'Free ad-supported pi distribution — launched via npx; MCP client config lives in ~/.free-pi/agent.' },
+      pi: { name: 'pi', bin: 'pi', dir: '.pi', note: '' },
     };
     const wireSnippets = {
       claude: `claude mcp add drafthouse -- node ${mcpPath}`,
@@ -512,6 +514,7 @@ const routes = [
 async function handleRefine(req, res) {
   const body = await readBody(req);
   const project = store.loadProject(body.projectId);
+  if (!project) return send(res, 404, { error: 'Project not found' });
   if (!project.artifact || !project.artifact.html) return send(res, 400, { error: 'Project has no artifact yet' });
 
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
@@ -728,14 +731,14 @@ async function modelTurn(messages, opts = {}) {
 async function handleGenerate(req, res) {
   const body = await readBody(req);
   if (!body.brief) return send(res, 400, { error: 'brief is required' });
-  const project = body.projectId
-    ? store.loadProject(body.projectId)
-    : store.createProject((body.brief || 'Untitled').slice(0, 60), body.designSystemId);
-  if (body.type && types.resolve(body.type)) project.type = types.resolve(body.type).id;
-  project.chat.push({ role: 'user', content: body.brief });
-  store.saveProject(project);
+  const project = body.projectId ? store.loadProject(body.projectId) : null;
+  if (body.projectId && !project) return send(res, 404, { error: 'Project not found' });
+  const proj = project || store.createProject((body.brief || 'Untitled').slice(0, 60), body.designSystemId);
+  if (body.type && types.resolve(body.type)) proj.type = types.resolve(body.type).id;
+  proj.chat.push({ role: 'user', content: body.brief });
+  store.saveProject(proj);
   const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
-  await runGenerate(res, project, body.brief, body.designSystemId || project.designSystemId, null, n, body.adapter);
+  await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter);
 }
 
 /* Shared generate pipeline: stream, interview-check, gate, version.
@@ -840,6 +843,7 @@ function extractForm(text) {
 async function handleAnswers(req, res, params) {
   const body = await readBody(req);
   const project = store.loadProject(params.id);
+  if (!project) return send(res, 404, { error: 'Project not found' });
   if (!project.pendingForm) return send(res, 400, { error: 'No pending questions for this project' });
   const { brief, questions } = project.pendingForm;
   project.pendingForm = null;
