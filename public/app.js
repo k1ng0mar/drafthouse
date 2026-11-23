@@ -225,6 +225,21 @@ async function runGenStream(path, body, note) {
         state.project.id = evt.projectId;
         if (evt.form) { note.remove(); return; }
         state.project.artifact = { html: evt.html, overrides: state.overrides };
+        if (evt.artboards) {
+          state.artboards = evt.artboards;
+          state.activeArtboard = evt.artboardId;
+          state.project.artboards = (state.project.artboards || []).map((ab) => {
+            const u = evt.artboards.find((x) => x.id === ab.id);
+            if (u && u.id === evt.artboardId) return { ...ab, name: u.name, html: evt.html, hasHtml: true };
+            return u ? { ...ab, name: u.name, hasHtml: u.hasHtml } : ab;
+          });
+          if (!state.project.artboards.some((ab) => ab.id === evt.artboardId)) {
+            const u = evt.artboards.find((x) => x.id === evt.artboardId);
+            if (u) state.project.artboards.push({ id: u.id, name: u.name, html: evt.html, hasHtml: true });
+          }
+          state.project.activeArtboard = evt.artboardId;
+        }
+        renderArtboardStrip();
         renderArtifact(evt.html, true);
         note.remove();
         if (evt.variants && evt.variants.length > 1) {
@@ -584,6 +599,7 @@ async function openProject(p) {
   $('project-name').value = state.project.name;
   if (state.project.designSystemId) $('design-system').value = state.project.designSystemId;
   state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
+  renderArtboardStrip();
   renderArtifact(state.project.artifact && state.project.artifact.html, true);
   const versions = state.project.versions || [];
   if (versions.length) {
@@ -674,5 +690,80 @@ for (const dot of document.querySelectorAll('#theme-switch .theme-dot')) {
   dot.addEventListener('click', () => applyTheme(dot.dataset.themeSet));
 }
 applyTheme(localStorage.getItem(THEME_KEY) || 'folio');
+
+/* ---------- artboard filmstrip ---------- */
+function artboardHasHtml(ab) {
+  if ('hasHtml' in ab) return ab.hasHtml;
+  return !!(ab.html && ab.html.length);
+}
+function renderArtboardStrip() {
+  const strip = document.getElementById('filmstrip');
+  if (!strip) return;
+  const abs = (state.project && state.project.artboards) || [];
+  strip.innerHTML = '';
+  if (abs.length <= 1 && !(abs[0] && !artboardHasHtml(abs[0]))) { strip.classList.add('hidden'); return; }
+  strip.classList.remove('hidden');
+  for (const ab of abs) {
+    const chip = document.createElement('button');
+    const empty = !artboardHasHtml(ab);
+    chip.className = 'artboard-chip' + (ab.id === state.activeArtboard ? ' active' : '') + (empty ? ' empty' : '');
+    chip.textContent = ab.name;
+    chip.title = ab.name + (empty ? ' (empty — describe what this screen should be)' : '');
+    chip.addEventListener('click', async () => {
+      if (state.streaming || ab.id === state.activeArtboard) return;
+      state.activeArtboard = ab.id;
+      renderArtboardStrip();
+      await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, { method: 'POST', body: { activate: true } });
+      const proj = await api('/api/projects/' + state.project.id);
+      state.project = proj;
+      state.overrides = (proj.artifact && proj.artifact.overrides) || { vars: {}, texts: {} };
+      renderArtifact(proj.artifact && proj.artifact.html, true);
+      setGateStatus(proj.gate);
+    });
+    chip.addEventListener('dblclick', async () => {
+      const name = prompt('Rename screen', ab.name);
+      if (name && name.trim()) {
+        await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, { method: 'POST', body: { name: name.trim() } });
+        state.project = await api('/api/projects/' + state.project.id);
+        renderArtboardStrip();
+      }
+    });
+    strip.appendChild(chip);
+  }
+  const add = document.createElement('button');
+  add.className = 'artboard-add';
+  add.textContent = '＋';
+  add.title = 'Add a screen';
+  add.addEventListener('click', async () => {
+    if (state.streaming || !state.project) return;
+    const r = await api('/api/projects/' + state.project.id + '/artboards', { method: 'POST', body: {} });
+    state.activeArtboard = r.artboardId;
+    state.artboards = r.artboards;
+    state.project.artboards = state.project.artboards || [];
+    state.project.artboards.push({ id: r.artboardId, name: 'Screen ' + r.artboards.length, html: '' });
+    state.project.artifact = { html: '', overrides: { vars: {}, texts: {} } };
+    renderArtboardStrip();
+    renderArtifact('', true);
+    setGateStatus(null);
+    $('composer-input').focus();
+  });
+  strip.appendChild(add);
+}
+
+/* Device preview: frame the canvas at common device widths. */
+function setDevice(device) {
+  const wrap = document.getElementById('canvas-frame-wrap');
+  for (const d of ['desktop', 'tablet', 'mobile']) {
+    wrap.classList.toggle('device-' + d, d === device);
+    const btn = document.getElementById('device-' + d);
+    if (btn) btn.setAttribute('aria-checked', String(d === device));
+    const btn2 = document.getElementById('device-' + d);
+    if (btn2) btn2.classList.toggle('active', d === device);
+  }
+}
+for (const d of ['desktop', 'tablet', 'mobile']) {
+  const btn = document.getElementById('device-' + d);
+  if (btn) btn.addEventListener('click', () => setDevice(d));
+}
 
 boot();

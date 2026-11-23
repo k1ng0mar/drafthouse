@@ -114,11 +114,17 @@
           <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
           <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
         </div>
+        <div id="device-switch" role="radiogroup" aria-label="Preview device" title="Preview width">
+          <button id="device-desktop" class="tool active" aria-checked="true" title="Desktop (full width)">Desktop</button>
+          <button id="device-tablet" class="tool" aria-checked="false" title="Tablet (768px)">Tablet</button>
+          <button id="device-mobile" class="tool" aria-checked="false" title="Mobile (390px)">Mobile</button>
+        </div>
         <div id="variant-switch" class="tool-group hidden" role="group" aria-label="Compare variants"></div>
         <span id="gate-status" class="gate-status" title="Drafthouse gate: static + rendered checks"></span>
       </div>
 
       <div id="canvas-stage" class="canvas-dot-grid">
+        <div id="filmstrip" class="hidden" role="tablist" aria-label="Artboards"></div>
         <div id="code-view" class="hidden"><pre id="code-pre" tabindex="0"></pre></div>
         <div id="canvas-frame-wrap">
           <iframe id="canvas" sandbox="allow-scripts" title="Design canvas"></iframe>

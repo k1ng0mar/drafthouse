@@ -23,7 +23,7 @@ function renderHistory(versions) {
   list.innerHTML = versions.slice().reverse().map((v) => `
     <article class="version-card${v.v === currentV ? ' current' : ''}">
       <header><h3>v${v.v}${v.v === currentV ? ' · Current' : ''}</h3><time>${new Date(v.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header>
-      <p>${esc(v.note || '')}</p>
+      <p>${esc(v.note || '')}${v.artboardName ? ` <span class="ver-ab" title="Screen">· ${esc(v.artboardName)}</span>` : ''}</p>
       ${v.v === currentV ? '' : `<footer><button class="restore" data-v="${v.v}">Restore v${v.v}</button></footer>`}
     </article>`).join('');
   list.querySelectorAll('.restore').forEach((btn) => {

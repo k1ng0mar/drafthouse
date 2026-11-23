@@ -405,7 +405,8 @@ const routes = [
       const project = store.loadProject(params.id);
       const version = (project.versions || []).find((x) => x.v === Number(body.v));
       if (!version) return send(res, 404, { error: 'Version not found' });
-      project.artifact = { html: version.html, overrides: (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} } };
+      const ab = landArtifact(project, version.html, (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} });
+      ab.gate = null; ab.critic = null;
       const v = pushVersion(project, `Restored v${version.v} — ${version.note}`);
       store.saveProject(project);
       send(res, 200, { ok: true, html: version.html, restoredFrom: version.v, version: v });
@@ -436,8 +437,79 @@ const routes = [
     try {
       const project = store.loadProject(params.id);
       if (!project.artifact || !project.artifact.html) return send(res, 400, { error: 'No artifact yet' });
-      const html = applyOverrides(project.artifact.html, project.artifact.overrides || {});
+      const url = new URL(req.url, 'http://localhost');
+      const want = url.searchParams.get('artboard');
+      const ab = want ? project.artboards.find((a) => a.id === want) : store.activeArtboard(project);
+      if (!ab || !ab.html) return send(res, 404, { error: 'Artboard not found or empty' });
+      const html = applyOverrides(ab.html, ab.overrides || {});
       send(res, 200, html, 'text/html');
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  /* Export every artboard as one standalone HTML file with tab switching. */
+  ['GET /api/projects/:id/export/all', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      const abs = (project.artboards || []).filter((a) => a.html);
+      if (!abs.length) return send(res, 400, { error: 'No artifact yet' });
+      const pages = abs.map((a) => ({
+        id: a.id, name: a.name,
+        doc: applyOverrides(a.html, a.overrides || {}).replace(/<\/?html[^>]*>|<\/?body[^>]*>/gi, ''),
+      }));
+      const index = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(project.name)} — all screens</title>
+<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#1c1c1c;color:#eee}
+#tabs{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid #333;overflow-x:auto}
+#tabs button{font:inherit;padding:6px 14px;border-radius:99px;border:1px solid #444;background:transparent;color:#ccc;cursor:pointer}
+#tabs button.on{background:#eee;color:#111;border-color:#eee}
+.stage{height:calc(100vh - 53px)}iframe{width:100%;height:100%;border:0;background:#fff;display:none}
+iframe.on{display:block}</style></head><body>
+<div id="tabs">${pages.map((p, i) => `<button data-ab="${i}" class="${i === 0 ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
+<div class="stage">${pages.map((p, i) => `<iframe id="ab${i}"${i === 0 ? ' class="on"' : ''} srcdoc="${esc(p.doc).replace(/"/g, '&quot;')}" sandbox="allow-scripts"></iframe>`).join('')}</div>
+<script>var tabs=document.getElementById('tabs');tabs.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.dataset.ab;[].forEach.call(document.querySelectorAll('#tabs button'),function(x){x.classList.toggle('on',x===b)});[].forEach.call(document.querySelectorAll('iframe'),function(x,n){x.classList.toggle('on',String(n)===i)})});</script>
+</body></html>`;
+      send(res, 200, index, 'text/html');
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  /* Artboard management: create, rename, delete. */
+  ['POST /api/projects/:id/artboards', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      const body = await readBody(req).catch(() => ({}));
+      const ab = store.addArtboard(project, body.name);
+      store.saveProject(project);
+      send(res, 200, { ok: true, artboardId: ab.id, artboards: project.artboards.map(({ html, ...rest }) => rest) });
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+  ['POST /api/projects/:id/artboards/:ab', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      const ab = project.artboards.find((a) => a.id === params.ab);
+      if (!ab) return send(res, 404, { error: 'Artboard not found' });
+      const body = await readBody(req).catch(() => ({}));
+      if (body.name) ab.name = String(body.name).slice(0, 40);
+      if (body.activate) {
+        project.activeArtboard = ab.id;
+        project.artifact = { html: ab.html, overrides: ab.overrides };
+      }
+      ab.updated = Date.now();
+      store.saveProject(project);
+      send(res, 200, { ok: true, artboards: project.artboards.map(({ html, ...rest }) => rest), activeArtboard: project.activeArtboard });
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+  ['DELETE /api/projects/:id/artboards/:ab', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      if (project.artboards.length <= 1) return send(res, 400, { error: 'A project needs at least one artboard' });
+      const i = project.artboards.findIndex((a) => a.id === params.ab);
+      if (i < 0) return send(res, 404, { error: 'Artboard not found' });
+      project.artboards.splice(i, 1);
+      if (project.activeArtboard === params.ab) project.activeArtboard = project.artboards[0].id;
+      const ab = store.activeArtboard(project);
+      project.artifact = { html: ab.html, overrides: ab.overrides };
+      store.saveProject(project);
+      send(res, 200, { ok: true, artboards: project.artboards.map(({ html, ...rest }) => rest), activeArtboard: project.activeArtboard });
     } catch { send(res, 404, { error: 'Project not found' }); }
   }],
 
@@ -517,6 +589,13 @@ async function handleRefine(req, res) {
   const project = store.loadProject(body.projectId);
   if (!project) return send(res, 404, { error: 'Project not found' });
   if (!project.artifact || !project.artifact.html) return send(res, 400, { error: 'Project has no artifact yet' });
+  // Refine targets the active artboard unless another one is named.
+  if (body.artboardId && body.artboardId !== project.activeArtboard) {
+    const target = project.artboards.find((a) => a.id === body.artboardId);
+    if (!target) return send(res, 404, { error: 'Artboard not found' });
+    project.activeArtboard = target.id;
+    project.artifact = { html: target.html, overrides: target.overrides };
+  }
 
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
   // The user may be viewing a non-current variant take — refine what they see.
@@ -540,17 +619,15 @@ async function handleRefine(req, res) {
     } else {
       const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '');
       const { html, suggestions } = extractSuggestions(gated);
-      project.artifact = {
-        html,
-        overrides: mergeOverrides(project.artifact.overrides, body.overrides),
-      };
+      const ab = landArtifact(project, html, mergeOverrides(project.artifact.overrides, body.overrides));
+      ab.gate = report; ab.critic = criticReport;
       project.gate = report;
       project.critic = criticReport;
       project.suggestions = suggestions;
       const v = pushVersion(project, body.comment || body.text || body.instruction || 'refinement');
       project.chat.push({ role: 'assistant', content: `Updated to v${v}.` });
       store.saveProject(project);
-      sse(res, { type: 'done', html, projectId: project.id, gate: report, critic: criticReport, version: v, suggestions });
+      sse(res, { type: 'done', html, projectId: project.id, gate: report, critic: criticReport, version: v, suggestions, artboardId: project.activeArtboard, artboards: project.artboards.map((a) => ({ id: a.id, name: a.name, hasHtml: !!a.html })) });
     }
   } catch (e) {
     sse(res, { type: 'error', message: e.message });
@@ -586,9 +663,24 @@ function pushVersion(project, note) {
   if (!project.artifact || !project.artifact.html) return null;
   project.versions = project.versions || [];
   const v = project.versions.length + 1;
-  project.versions.push({ v, note: String(note || '').slice(0, 90), ts: Date.now(), html: project.artifact.html });
+  const ab = store.activeArtboard(project);
+  project.versions.push({
+    v, note: String(note || '').slice(0, 90), ts: Date.now(), html: project.artifact.html,
+    artboardId: ab ? ab.id : null, artboardName: ab ? ab.name : null,
+  });
   if (project.versions.length > 20) project.versions = project.versions.slice(-20);
   return v;
+}
+
+/* Land a finished document into the ACTIVE artboard (and mirror to
+   project.artifact for back-compat with harness consumers). */
+function landArtifact(project, html, overrides) {
+  const ab = store.activeArtboard(project);
+  ab.html = html;
+  ab.overrides = overrides || ab.overrides || { vars: {}, texts: {} };
+  ab.updated = Date.now();
+  project.artifact = { html, overrides: ab.overrides };
+  return ab;
 }
 
 /* The model may append <!-- dh-suggestions: a || b || c --> — pull it out. */
@@ -605,8 +697,12 @@ function projectForClient(project) {
   return out;
 }
 
-/*
- * The gate loop: after a model writes an artifact, check it (static + rendered)
+/* HTML-escape for server-rendered fragments (export index). */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* The gate loop: after a model writes an artifact, check it (static + rendered)
  * and allow ONE bounded auto-fix round if there are must-fix findings.
  * The artifact the user sees has either passed or carries an honest report.
  */
@@ -711,6 +807,18 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
     critique = { verdict: 'skip', summary: `Critic unavailable: ${e.message}`, issues: [], rounds: 0 };
     if (sseFn) sseFn({ type: 'critic', report: critique });
   }
+  // Gate P0s are BINDING: the critic may flag new issues, but it cannot ship
+  // while a mechanical P0 stands. Mark the ship as blocked so the UI shows it.
+  if (report.findings.some((f) => f.severity === 'P0')) {
+    critique = {
+      ...critique,
+      verdict: 'fix',
+      gateBlocked: true,
+      summary: (critique && critique.summary ? critique.summary + ' ' : '') +
+        `Blocked: mechanical P0s remain (${report.findings.filter((f) => f.severity === 'P0').map((f) => f.rule).join(', ')}).`,
+    };
+    if (sseFn) sseFn({ type: 'critic', report: critique });
+  }
   return { html, report: { ...report, rounds }, critique };
 }
 
@@ -742,6 +850,16 @@ async function modelTurn(messages, opts = {}) {
 }
 
 /* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
+/* Per-project in-flight guard: two concurrent generate/refine runs on one
+   project would interleave versions and chat history. Frontend already
+   serializes; this protects harness/API callers. */
+const busyProjects = new Set();
+function claimProject(id) {
+  if (busyProjects.has(id)) { const e = new Error('A generation is already running for this project'); e.status = 409; throw e; }
+  busyProjects.add(id);
+}
+function releaseProject(id) { busyProjects.delete(id); }
+
 async function handleGenerate(req, res) {
   const body = await readBody(req);
   if (!body.brief) return send(res, 400, { error: 'brief is required' });
@@ -749,6 +867,15 @@ async function handleGenerate(req, res) {
   if (body.projectId && !project) return send(res, 404, { error: 'Project not found' });
   const proj = project || store.createProject((body.brief || 'Untitled').slice(0, 60), body.designSystemId);
   if (body.type && types.resolve(body.type)) proj.type = types.resolve(body.type).id;
+  store.ensureArtboards(proj);
+  // artboard routing: 'new' adds a screen; an id targets that screen.
+  if (body.artboard === 'new') {
+    store.addArtboard(proj, body.artboardName);
+  } else if (body.artboard && body.artboard !== 'active') {
+    const target = proj.artboards.find((a) => a.id === body.artboard);
+    if (!target) return send(res, 404, { error: 'Artboard not found' });
+    proj.activeArtboard = target.id;
+  }
   proj.chat.push({ role: 'user', content: body.brief });
   store.saveProject(proj);
   const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
@@ -775,7 +902,13 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
     for (let i = 0; i < variantCount; i++) {
       const letter = String.fromCharCode(65 + i);
       const note = variantCount > 1 ? `${brief}\n\n(VARIANT ${letter} of ${variantCount}: make this take visibly DIFFERENT from the others — different layout structure and emphasis, same brief and type.)` : brief;
-      const messages = prompt.generateMessages(note, dsId, directionId || project.direction, project.type);
+      // Sensible defaults when the user doesn't choose: infer direction from
+      // brief keywords (only when no design system locks the look) and infer
+      // the artifact type from brief keywords when the interview didn't set one.
+      const dsLocked = dsId || (designsystem.get(project.designSystemId) && project.designSystemId !== 'default');
+      const dirId = directionId || project.direction || (dsLocked ? null : (directions.inferFromBrief(brief) || {}).id) || null;
+      if (!project.type) project.type = (types.inferFromBrief(brief) || {}).id || null;
+      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type);
       const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
       const form = extractForm(full);
       if (form) {
@@ -783,7 +916,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
         // Interview turn: the model asked clarifying questions instead of generating.
         directions.enrichFormQuestions(form.questions);
         types.enrichFormQuestions(form.questions);
-        project.pendingForm = { brief, questions: form.questions };
+        project.pendingForm = { brief, questions: form.questions, artboardId: project.activeArtboard };
         project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
         store.saveProject(project);
         sse(res, { type: 'form', questions: form.questions, projectId: project.id });
@@ -806,8 +939,9 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief);
       const { html, suggestions } = extractSuggestions(gated);
       const isCurrent = i === variantCount - 1;
-      // Snapshot BEFORE pushVersion: it requires the artifact to exist.
-      project.artifact = { html, overrides: { vars: {}, texts: {} } };
+      // Land into the active artboard, then snapshot.
+      const ab = landArtifact(project, html, { vars: {}, texts: {} });
+      ab.gate = report; ab.critic = criticReport;
       const v = pushVersion(project, variantCount > 1 ? `Variant ${letter} — ${brief.slice(0, 60)}` : brief);
       if (isCurrent) {
         project.gate = report;
@@ -824,6 +958,8 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
     sse(res, {
       type: 'done', html: last.html, projectId: project.id, gate: last.gate,
       critic: last.critic, version: last.version, suggestions: last.suggestions,
+      artboardId: project.activeArtboard,
+      artboards: project.artboards.map((a) => ({ id: a.id, name: a.name, hasHtml: !!a.html })),
       variants: variantCount > 1 ? variants.map((x) => ({ letter: x.letter, version: x.version })) : undefined,
     });
   } catch (e) {
@@ -867,7 +1003,12 @@ async function handleAnswers(req, res, params) {
   if (!project) return send(res, 404, { error: 'Project not found' });
   if (!project.pendingForm) return send(res, 400, { error: 'No pending questions for this project' });
   const { brief, questions } = project.pendingForm;
+  const formArtboard = project.pendingForm.artboardId;
   project.pendingForm = null;
+  if (formArtboard && project.artboards.some((a) => a.id === formArtboard)) {
+    project.activeArtboard = formArtboard;
+    project.artifact = { html: project.artboards.find((a) => a.id === formArtboard).html, overrides: project.artboards.find((a) => a.id === formArtboard).overrides };
+  }
   const lines = [];
   let directionId = null;
   for (const q of questions) {
@@ -947,7 +1088,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') return serveStatic(req, res, pathname);
     send(res, 404, { error: 'Not found' });
   } catch (e) {
-    send(res, e.status || 500, { error: e.status ? e.message : 'Internal error' });
+    console.error("HANDLER ERR:", e); send(res, e.status || 500, { error: e.status ? e.message : "Internal error" });
   }
 });
 
