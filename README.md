@@ -145,6 +145,33 @@ system drops below WCAG AA on text/background pairs.
 | `GET /api/setup/detect`, `POST /api/setup/accept` | first-run detection / accept |
 | `GET /api/adapters` | installed harness adapters (cached 120s) |
 
+## Artifact types and gate profiles
+
+Each type carries a build contract (structure and sizing the page must follow) and a
+gate profile (which families of check apply). Rules fall into six families — structure,
+colour, type, ornament, content, layout — plus `wire` for wireframe-only checks.
+
+| type | why it exists |
+|---|---|
+| `website` | marketing or content page, one CTA, scroll narrative |
+| `web-app` | clickable product UI with real states |
+| `mobile-app` | phone-frame screens, native patterns, 44px targets |
+| `dashboard` | data-dense metrics, tables, charts |
+| `wireframe` | greyscale structure, labelled boxes, no brand yet |
+| `slides` | 1920×1080 frames, one idea per slide |
+| `one-pager` | single printable page: proposal, flyer, fact sheet |
+| `social` | fixed-canvas marketing asset |
+
+A wireframe skips the colour, type and ornament families entirely — it has no palette to
+drift from and no pairing to respect — and gains three checks of its own: `wire-colour`
+(any hue means the structure decision leaked into styling), `wire-imagery` (photos and
+illustrations hide unresolved layout) and `wire-unlabelled` (every box must say what it
+will hold).
+
+```bash
+npm run test:all      # tells ledger, profiles, token AA
+```
+
 ## Browser tests
 
 ```bash
