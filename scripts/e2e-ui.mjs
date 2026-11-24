@@ -12,12 +12,28 @@
  */
 import fs from 'fs';
 import path from 'path';
-import pkg from '/tmp/dh-skill/Web Designer/web-designer/node_modules/playwright-core/index.js';
+// Resolve playwright-core from the project, not from a machine-specific path.
+// DH_PLAYWRIGHT overrides it (e.g. a skill bundle or a global install).
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const pkg = require(process.env.DH_PLAYWRIGHT || 'playwright-core');
 const { chromium } = pkg;
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BASE = process.env.DH_BASE || 'http://localhost:7749';
-const CHROME = '/home/ubuntu/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome';
+const CHROME = process.env.DH_CHROME || (() => {
+  const base = path.join(process.env.HOME || '', '.cache/ms-playwright');
+  try {
+    const dirs = fs.readdirSync(base).filter((d) => d.startsWith('chromium-')).sort().reverse();
+    for (const d of dirs) {
+      const candidate = path.join(base, d, 'chrome-linux64/chrome');
+      if (fs.existsSync(candidate)) return candidate;
+      const alt = path.join(base, d, 'chrome-linux/chrome');
+      if (fs.existsSync(alt)) return alt;
+    }
+  } catch {}
+  return 'chrome';
+})();
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.join(ROOT, 'shots', 'tests', stamp);
 fs.mkdirSync(OUT, { recursive: true });

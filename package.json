@@ -1,0 +1,19 @@
+{
+  "name": "drafthouse-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Drafthouse Studio — open design studio that works with any model and any harness",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/e2e-ui.mjs",
+    "audit:tokens": "node scripts/audit-tokens.js",
+    "demo:scrub": "node scripts/scrub-demo.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

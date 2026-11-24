@@ -772,7 +772,8 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
     typographyId: opts.typographyId,
     tint: opts.tint || null,
   });
-  let report = await gate.run(html, system);
+  const gateOpts = { type: opts.type || null };
+  let report = await gate.run(html, system, gateOpts);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
   /* ---- judge loop: act on the verdict, don't just record it ----
@@ -787,14 +788,14 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
   if (structFix.changed) {
     html = structFix.html;
     rounds++;
-    report = await gate.run(html, system);
+    report = await gate.run(html, system, gateOpts);
     if (sseFn) sseFn({ type: 'gate', status: 'auto-fixed', report: { ...report, rounds, changes: structFix.changes } });
   }
   const auto = gate.autoFixContrast(html, report.findings);
   if (auto.changed) {
     const before = report;
     const candidate = auto.html;
-    const after = await gate.run(candidate, system);
+    const after = await gate.run(candidate, system, gateOpts);
     const count = (r) => r.findings.filter((f) => f.severity === 'P0').length;
     if (count(after) <= count(before)) {
       html = candidate;
@@ -815,7 +816,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
       if (!fixedHtml) break;
       html = fixedHtml;
       rounds++;
-      report = await gate.run(html, system);
+      report = await gate.run(html, system, gateOpts);
       if (sseFn) sseFn({ type: 'gate', status: 'fixed', report: { ...report, rounds } });
     } catch (e) {
       // No API provider configured (adapter-only mode) or fix failed — the
@@ -870,7 +871,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
           html = fixedHtml;
           // Re-check mechanics so the polish pass can't regress the gate —
           // and SAY SO: the UI must see the final mechanical state.
-          report = await gate.run(html, system);
+          report = await gate.run(html, system, gateOpts);
           if (!report.pass && report.findings.some((f) => f.severity === 'P0')) {
             // Polish regressed mechanics: one specialized gate-fix round,
             // then revert to the pre-critic html if it still fails.
@@ -879,11 +880,11 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
             const fixed2Html = gateway.extractHtml(fixed2);
             if (fixed2Html) {
               html = fixed2Html;
-              report = await gate.run(html, system);
+              report = await gate.run(html, system, gateOpts);
             }
             if (!report.pass && report.findings.some((f) => f.severity === 'P0')) {
               html = preCriticHtml;
-              report = await gate.run(html, system);
+              report = await gate.run(html, system, gateOpts);
               critique = { ...critique, reverted: true };
             }
           }
@@ -905,7 +906,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
     const lastChance = gate.autoFixContrast(html, report.findings);
     if (lastChance.changed) {
       const candidate = lastChance.html;
-      const after = await gate.run(candidate, system);
+      const after = await gate.run(candidate, system, gateOpts);
       const count = (r) => r.findings.filter((f) => f.severity === 'P0').length;
       if (count(after) <= count(bis)) {
         html = candidate;
