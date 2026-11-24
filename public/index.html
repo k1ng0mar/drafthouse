@@ -127,6 +127,7 @@
           <button id="mode-view" class="tool active" title="Interact with the design">View</button>
           <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
           <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
+          <button id="btn-props" class="tool" title="Edit the page's fields without regenerating">Props</button>
           <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
         </div>
         <div id="device-switch" role="radiogroup" aria-label="Preview device" title="Preview width">
@@ -151,6 +152,13 @@
         </div>
       </div>
 
+      <div id="props-panel" class="popover hidden">
+        <div class="props-head">
+          <span>Page fields</span>
+          <span class="props-note">edits apply instantly, no regeneration</span>
+        </div>
+        <div id="props-fields"></div>
+      </div>
       <div id="sliders" class="popover hidden">
         <label>Text size <input type="range" id="sl-font" min="70" max="140" value="100"><span id="sl-font-v">100%</span></label>
         <label>Color mood <input type="range" id="sl-hue" min="-60" max="60" value="0"><span id="sl-hue-v">0°</span></label>

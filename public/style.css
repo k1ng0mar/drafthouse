@@ -478,3 +478,19 @@ dialog textarea { resize: vertical; }
 .tabs { display: flex; gap: var(--g-sm); margin: 10px 0; }
 .tab { border-color: transparent; color: var(--on-surface-var); }
 .tab.active { color: var(--on-surface); background: var(--surface-high); border-color: var(--outline-var); }
+
+/* props panel */
+#props-panel { right: var(--g-lg); top: 54px; width: min(380px, calc(100vw - 2 * var(--g-lg))); max-height: 62vh; overflow-y: auto; }
+.props-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--g-sm); }
+.props-head > span:first-child { font-weight: 600; font-size: 13px; color: var(--on-surface); }
+.props-note { font-size: 11px; color: var(--on-surface-var); line-height: 1.5; }
+.prop-row { display: grid; grid-template-columns: minmax(96px, 38%) 1fr; align-items: center; gap: var(--g-sm);
+  padding: var(--g-xs) 0; border-bottom: 1px solid var(--outline-var); }
+.prop-row > span { font-size: 12px; color: var(--on-surface-var); }
+.prop-row input[type="checkbox"] { justify-self: end; accent-color: var(--tertiary); }
+.prop-row input[type="text"], .prop-row input[type="url"], .prop-row select, .prop-row textarea {
+  width: 100%; min-width: 0; font: inherit; font-size: 12px; padding: 5px 7px;
+  background: var(--surface-low); color: var(--on-surface);
+  border: 1px solid var(--outline-var); border-radius: 4px;
+}
+.prop-row input:focus-visible, .prop-row select:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 1px; }

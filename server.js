@@ -9,6 +9,7 @@ const { execFileSync } = require('child_process');
 const { URL } = require('url');
 
 const store = require('./lib/store');
+const props = require('./lib/props');
 const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
@@ -455,8 +456,26 @@ const routes = [
       if (body.designSystemId !== undefined) project.designSystemId = body.designSystemId;
       if (body.artifact && body.artifact.html) project.artifact = { html: body.artifact.html, overrides: body.artifact.overrides || (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} } };
       else if (body.overrides) project.artifact = Object.assign(project.artifact || { html: '' }, { overrides: body.overrides });
+      if (body.props) {
+        project.props = Object.assign({}, project.props || {}, body.props);
+        if (project.artifact) project.artifact.props = project.props;
+        const ab = store.activeArtboard(project);
+        if (ab) { ab.props = project.props; ab.updated = Date.now(); }
+      }
       store.saveProject(project);
       send(res, 200, { ok: true });
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  /* Editable props: the schema the artifact declares, with current values. */
+  ['GET /api/projects/:id/props', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      const ab = store.activeArtboard(project);
+      const html = (ab && ab.html) || (project.artifact && project.artifact.html) || '';
+      const schema = props.readSchemaSafe(html);
+      const stored = (project.props || (ab && ab.props) || {});
+      send(res, 200, { schema, values: props.valuesFor(schema, stored) });
     } catch { send(res, 404, { error: 'Project not found' }); }
   }],
 
@@ -469,7 +488,8 @@ const routes = [
       const want = url.searchParams.get('artboard');
       const ab = want ? project.artboards.find((a) => a.id === want) : store.activeArtboard(project);
       if (!ab || !ab.html) return send(res, 404, { error: 'Artboard not found or empty' });
-      const html = applyOverrides(ab.html, ab.overrides || {});
+      const withProps = props.apply(ab.html, props.valuesFor(props.readSchemaSafe(ab.html), project.props || ab.props || {}));
+      const html = applyOverrides(withProps, ab.overrides || {});
       send(res, 200, html, 'text/html');
     } catch { send(res, 404, { error: 'Project not found' }); }
   }],
@@ -482,7 +502,10 @@ const routes = [
       if (!abs.length) return send(res, 400, { error: 'No artifact yet' });
       const pages = abs.map((a) => ({
         id: a.id, name: a.name,
-        doc: applyOverrides(a.html, a.overrides || {}).replace(/<\/?html[^>]*>|<\/?body[^>]*>/gi, ''),
+        doc: applyOverrides(
+          props.apply(a.html, props.valuesFor(props.readSchemaSafe(a.html), a.props || project.props || {})),
+          a.overrides || {}
+        ).replace(/<\/?html[^>]*>|<\/?body[^>]*>/gi, ''),
       }));
       const index = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(project.name)} — all screens</title>

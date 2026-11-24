@@ -98,6 +98,14 @@ const DS_BAD = page(`
 `);
 
 cases.push({
+  name: 'website: a leftover tell now blocks the ship',
+  html: WEBSITE_WITH_TELLS,
+  type: 'website',
+  present: ['tell-eyebrow'],
+  absent: [],
+  expectFail: true,
+});
+cases.push({
   name: 'design system: card/pill specimens are exempt from the ornament tells',
   html: DS_GOOD,
   type: 'design-system',
@@ -114,14 +122,28 @@ cases.push({
 
 
 let fails = 0;
+
+// checkStatic passing is not enough: run() layers render findings on top, and it
+// used to empty the list while scoping it. Every type must keep its findings.
+{
+  const r = await gate.run(WEBSITE_WITH_TELLS, null, { type: 'website' });
+  const kept = r.findings.some((f) => f.rule === 'tell-eyebrow');
+  if (!kept || r.pass) {
+    fails++;
+    console.log(`FAIL  run() must keep findings and block on a tell (pass=${r.pass}, findings=${r.findings.length})`);
+  } else {
+    console.log('ok    run() keeps findings and blocks on a tell');
+  }
+}
 for (const c of cases) {
   const report = gate.checkStatic(c.html, null, { type: c.type });
   const rules = report.findings.map((f) => f.rule);
   const missing = c.present.filter((r) => !rules.includes(r));
+  const wrongPass = c.expectFail !== undefined && report.pass !== !c.expectFail;
   const extra = c.absent.filter((r) => rules.includes(r));
-  if (missing.length || extra.length) {
+  if (missing.length || extra.length || wrongPass) {
     fails++;
-    console.log(`FAIL  ${c.name}\n      missing: ${missing.join(', ') || '—'}\n      leaked:  ${extra.join(', ') || '—'}\n      got:     ${rules.join(', ') || '—'}`);
+    console.log(`FAIL  ${c.name}\n      missing: ${missing.join(', ') || '—'}\n      leaked:  ${extra.join(', ') || '—'}\n      got:     ${rules.join(', ') || '—'}${wrongPass ? ' · pass=' + report.pass : ''}`);
   } else {
     console.log(`ok    ${c.name}`);
   }

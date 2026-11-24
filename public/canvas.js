@@ -148,10 +148,36 @@
       document.body.style.cursor = mode === 'select' ? 'crosshair' : '';
       hideHighlight();
       enableTextEdit(mode === 'edit');
+    } else if (msg.type === 'dh-props') {
+      applyProps(msg.values || {});
     } else if (msg.type === 'dh-overrides') {
       applyOverrides(msg.vars || {});
     }
   });
+
+  /**
+   * Props: the artifact declares its editable fields and binds them in the
+   * markup, so a text change never needs a model round-trip.
+   */
+  function applyProps(values) {
+    var byKey = {};
+    [].forEach.call(document.querySelectorAll('[data-prop]'), function (el) {
+      var k = el.getAttribute('data-prop');
+      if (values[k] === undefined) return;
+      el.textContent = values[k];
+    });
+    [].forEach.call(document.querySelectorAll('[data-prop-href]'), function (el) {
+      var k = el.getAttribute('data-prop-href');
+      if (values[k] === undefined) return;
+      el.setAttribute('href', values[k]);
+    });
+    [].forEach.call(document.querySelectorAll('[data-prop-if]'), function (el) {
+      var k = el.getAttribute('data-prop-if');
+      if (values[k] === undefined) return;
+      var on = values[k] === true || values[k] === 'true' || values[k] === 1 || values[k] === '1';
+      el.hidden = !on;
+    });
+  }
 
   parent.postMessage(JSON.stringify({ type: 'dh-ready' }), '*');
 })();

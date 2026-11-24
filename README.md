@@ -184,6 +184,29 @@ sideways-scrolling page ships as a pass.
 npm run test:all      # tells ledger, profiles, token AA
 ```
 
+## Editable props
+
+Generated pages ship as templates, not snapshots. An artifact may declare a small
+schema in its head, and bind values in the markup:
+
+```html
+<script type="application/json" id="dh-props">
+{"props":[{"key":"headline","label":"Headline","type":"text","default":"…"},
+          {"key":"contactUrl","label":"Contact link","type":"url","default":"mailto:…"},
+          {"key":"showProof","label":"Show proof band","type":"boolean","default":true}]}
+</script>
+<h1 data-prop="headline">…</h1>
+<a data-prop-href="contactUrl" href="mailto:…">Book</a>
+<section data-prop-if="showProof">…</section>
+```
+
+The **Props** button in the canvas toolbar turns the schema into fields: text edits
+apply into the frame immediately (no model round-trip), booleans hide and show
+sections, and values are saved per project and applied on reload and on export.
+`props-schema` and `props-refs` block a document whose schema and markup disagree;
+`props-missing` is a note on website, web-app, dashboard and one-pager artifacts that
+have no editable fields at all.
+
 ## Browser tests
 
 ```bash

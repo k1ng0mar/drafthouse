@@ -70,7 +70,13 @@ const state = {
   variantHtml: {},     // letter → html for the current variant set
 };
 let runtimeSrc = '';
-fetch('/canvas.js').then((r) => r.text()).then((t) => { runtimeSrc = t; });
+// The canvas runtime must exist before the first srcdoc write: injecting it
+// asynchronously meant the first render shipped an iframe with no listener, so
+// sliders and props silently did nothing.
+const runtimeReady = fetch('/canvas.js')
+  .then((r) => r.text())
+  .then((t) => { runtimeSrc = t; return t; })
+  .catch(() => '');
 
 /* ---------- chat ---------- */
 /* Progress checklist — Claude Design shows its plan; so do we. */
@@ -115,6 +121,7 @@ function addMsg(cls, text, opts = {}) {
 }
 
 function setGateStatus(report) {
+  if (!$('props-panel').classList.contains('hidden')) loadProps();
   const el = $('gate-status');
   if (!report) { el.textContent = ''; el.className = 'gate-status'; return; }
   const p0 = report.findings.filter((f) => f.severity === 'P0').length;
@@ -125,7 +132,7 @@ function setGateStatus(report) {
   if (report.pass && p1 === 0) text = `gate clean · ${modes}`;
   else if (report.pass && tells) text = `gate pass · ${tells} slop tell${tells === 1 ? '' : 's'} · ${modes}`;
   else if (report.pass) text = `gate pass · ${p1} note${p1 === 1 ? '' : 's'} · ${modes}`;
-  else text = `gate: ${p0} must-fix · ${modes}`;
+  else text = `gate: ${p0} must-fix${report.findings.some((f) => f.rule.startsWith('tell-')) ? ' (incl. slop)' : ''} · ${modes}`;
   if (report.rounds > 1) text += ' · 1 fix round';
   el.textContent = text;
   // A pass with tells left over is amber, not green: it shipped, but it is not clean.
@@ -142,14 +149,31 @@ function updateStageVisibility() {
   $('code-view').classList.toggle('hidden', state.view !== 'code' || !hasArtifact);
 }
 
-function renderArtifact(html, final) {
+async function renderArtifact(html, final) {
   updateStageVisibility();
   if (!html) return;
-  const doc = html.replace(/<\/body>/i, '<script>' + runtimeSrc + '<\/script></body>');
+  await runtimeReady;
+  // Models routinely omit </body> and </html>. Replacing on </body> then matched
+  // nothing and the frame shipped without the runtime: sliders, comments and
+  // props were all silently dead. Append when the tag is absent.
+  const script = '<script>' + runtimeSrc + '<\/script>';
+  const doc = /<\/body>/i.test(html)
+    ? html.replace(/<\/body>/i, script + '</body>')
+    : html + script;
   $('canvas').srcdoc = doc;
   $('canvas').onload = () => {
     postCanvas({ type: 'dh-mode', mode: state.mode });
     postCanvas({ type: 'dh-overrides', vars: state.overrides.vars });
+    // Saved field values must survive a reload even if the panel never opens.
+    if (state.project && state.project.id) {
+      api('/api/projects/' + state.project.id + '/props')
+        .then((d) => {
+          propsState.schema = d.schema || [];
+          propsState.values = d.values || {};
+          if (propsState.schema.length) postCanvas({ type: 'dh-props', values: propsState.values });
+        })
+        .catch(() => {});
+    }
   };
   if (final) {
     $('code-pre').textContent = html;
@@ -555,6 +579,96 @@ $('comment-send').onclick = () => {
   $('comment-box').classList.add('hidden');
   setMode('view');
   refine({ comment: text, selector: sel.selector, elementHtml: sel.outerHTML }, `💬 ${sel.label}: “${text}”`);
+};
+
+/* ---------- props ---------- */
+/**
+ * Fields declared by the artifact, edited in place. No model call: the canvas
+ * applies them straight into the frame and the values are saved for export.
+ */
+let propsState = { schema: [], values: {} };
+
+async function loadProps() {
+  if (!state.project || !state.project.id) return;
+  try {
+    const d = await api('/api/projects/' + state.project.id + '/props');
+    propsState.schema = d.schema || [];
+    propsState.values = d.values || {};
+  } catch { propsState.schema = []; }
+  renderProps();
+  if (propsState.schema.length) postCanvas({ type: 'dh-props', values: propsState.values });
+}
+
+function renderProps() {
+  const box = $('props-fields');
+  box.textContent = '';
+  if (!propsState.schema.length) {
+    const p = document.createElement('p');
+    p.className = 'props-note';
+    p.textContent = 'This page has no editable fields yet. Ask for one in the Assistant — "make the headline and contact link editable".';
+    box.appendChild(p);
+    return;
+  }
+  for (const f of propsState.schema) {
+    const row = document.createElement('label');
+    row.className = 'prop-row';
+    const name = document.createElement('span');
+    name.textContent = f.label || f.key;
+    row.appendChild(name);
+
+    if (f.type === 'boolean') {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = propsState.values[f.key] === true;
+      input.onchange = () => setProp(f.key, input.checked);
+      row.appendChild(input);
+    } else if (f.type === 'choice' && Array.isArray(f.options)) {
+      const select = document.createElement('select');
+      for (const opt of f.options) {
+        const o = document.createElement('option');
+        o.value = opt;
+        o.textContent = opt;
+        if (propsState.values[f.key] === opt) o.selected = true;
+        select.appendChild(o);
+      }
+      select.onchange = () => setProp(f.key, select.value);
+      row.appendChild(select);
+    } else {
+      // Long copy (a headline) needs to be readable in the field: a one-line
+      // input clips it, so anything longer than a short label becomes a textarea.
+      const long = String(propsState.values[f.key] || f.default || '').length > 40;
+      const input = document.createElement(long ? 'textarea' : 'input');
+      if (long) input.rows = 2; else input.type = f.type === 'url' ? 'url' : 'text';
+      input.value = propsState.values[f.key] == null ? '' : propsState.values[f.key];
+      let t = null;
+      input.oninput = () => {
+        clearTimeout(t);
+        t = setTimeout(() => setProp(f.key, input.value), 120);
+      };
+      row.appendChild(input);
+    }
+    box.appendChild(row);
+  }
+}
+
+let propSave = null;
+function setProp(key, value) {
+  propsState.values[key] = value;
+  postCanvas({ type: 'dh-props', values: propsState.values });
+  clearTimeout(propSave);
+  propSave = setTimeout(() => {
+    if (!state.project || !state.project.id) return;
+    api('/api/projects/' + state.project.id, { props: { [key]: value } }).catch(() => {});
+  }, 400);
+}
+
+$('btn-props').onclick = () => {
+  const panel = $('props-panel');
+  const open = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden');
+  $('btn-props').classList.toggle('active', open);
+  $('sliders').classList.add('hidden');
+  if (open) loadProps();
 };
 
 /* ---------- sliders ---------- */
