@@ -119,14 +119,17 @@ function setGateStatus(report) {
   if (!report) { el.textContent = ''; el.className = 'gate-status'; return; }
   const p0 = report.findings.filter((f) => f.severity === 'P0').length;
   const p1 = report.findings.length - p0;
+  const tells = report.findings.filter((f) => f.severity !== 'P0' && f.rule.startsWith('tell-')).length;
   const modes = (report.modes || ['static']).join('+');
   let text;
   if (report.pass && p1 === 0) text = `gate clean · ${modes}`;
+  else if (report.pass && tells) text = `gate pass · ${tells} slop tell${tells === 1 ? '' : 's'} · ${modes}`;
   else if (report.pass) text = `gate pass · ${p1} note${p1 === 1 ? '' : 's'} · ${modes}`;
   else text = `gate: ${p0} must-fix · ${modes}`;
   if (report.rounds > 1) text += ' · 1 fix round';
   el.textContent = text;
-  el.className = 'gate-status ' + (report.pass ? 'pass' : 'fail');
+  // A pass with tells left over is amber, not green: it shipped, but it is not clean.
+  el.className = 'gate-status ' + (!report.pass ? 'fail' : tells ? 'warn' : 'pass');
   el.title = report.findings.map((f) => `[${f.severity}] ${f.rule}: ${f.message}`).join('\n') || 'No findings';
 }
 

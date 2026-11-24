@@ -772,7 +772,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
     typographyId: opts.typographyId,
     tint: opts.tint || null,
   });
-  const gateOpts = { type: opts.type || null };
+  const gateOpts = { type: opts.type || null, brief: opts.brief || brief || null };
   let report = await gate.run(html, system, gateOpts);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });

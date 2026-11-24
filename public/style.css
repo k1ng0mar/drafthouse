@@ -364,6 +364,11 @@ button:disabled { opacity: 0.5; cursor: default; }
   color: var(--on-surface-var); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .gate-status.pass { color: var(--on-tert-cont); }
+
+.gate-status.warn {
+  color: var(--tertiary);
+  border-color: color-mix(in srgb, var(--tertiary) 40%, transparent);
+}
 .gate-status.fail { color: var(--error); }
 
 .canvas-dot-grid {
