@@ -10,6 +10,7 @@ const { URL } = require('url');
 
 const store = require('./lib/store');
 const props = require('./lib/props');
+const handoff = require('./lib/handoff');
 const gateway = require('./lib/gateway');
 const designsystem = require('./lib/designsystem');
 const prompt = require('./lib/prompt');
@@ -476,6 +477,20 @@ const routes = [
       const schema = props.readSchemaSafe(html);
       const stored = (project.props || (ab && ab.props) || {});
       send(res, 200, { schema, values: props.valuesFor(schema, stored) });
+    } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  /* Handoff manifest: one file an engineer can build from. */
+  ['GET /api/projects/:id/handoff', async (req, res, params) => {
+    try {
+      const project = store.loadProject(params.id);
+      const md = handoff.build(project);
+      res.writeHead(200, {
+        'content-type': 'text/markdown; charset=utf-8',
+        'content-disposition': 'attachment; filename="HANDOFF.md"',
+        'cache-control': 'no-store',
+      });
+      res.end(md);
     } catch { send(res, 404, { error: 'Project not found' }); }
   }],
 

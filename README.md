@@ -207,6 +207,18 @@ sections, and values are saved per project and applied on reload and on export.
 `props-missing` is a note on website, web-app, dashboard and one-pager artifacts that
 have no editable fields at all.
 
+## Handoff manifest
+
+**Handoff** in the top bar downloads `HANDOFF.md`: the artifact type, a screen→file
+map, every colour token with its measured contrast on the page ground and on panels,
+the type pairing with its licence and delivery note, the editable props, and the last
+gate report with open findings. Ratios are computed at write time from the same maths
+the gate uses — nothing in the file is estimated.
+
+```
+GET /api/projects/:id/handoff   → text/markdown (HANDOFF.md)
+```
+
 ## Browser tests
 
 ```bash

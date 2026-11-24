@@ -744,6 +744,11 @@ $('project-name').addEventListener('change', async () => {
   await api('/api/projects/' + state.project.id, { name: state.project.name });
 });
 
+$('btn-handoff').onclick = () => {
+  if (!state.project || !state.project.id) return;
+  window.location.href = '/api/projects/' + state.project.id + '/handoff';
+};
+
 $('btn-export').onclick = () => {
   if (!state.project || !state.project.artifact) { addMsg('system-note', 'Nothing to export yet.'); return; }
   window.open('/api/projects/' + state.project.id + '/export', '_blank');
