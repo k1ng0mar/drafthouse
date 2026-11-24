@@ -22,10 +22,16 @@ const directions = require('./lib/directions');
 const compose = require('./lib/compose');
 const typography = require('./lib/typography');
 const palettes = require('./lib/palettes');
+const attachments = require('./lib/attachments');
+const exporter = require('./lib/exporter');
+const knobs = require('./lib/knobs');
+const dsimport = require('./lib/dsimport');
 
 const PORT = Number(process.env.PORT || 7749);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BODY_LIMIT = 8 * 1024 * 1024;
+/* Uploads arrive as base64 JSON: 4/3 of the file plus envelope. */
+const UPLOAD_LIMIT = 48 * 1024 * 1024;
 
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
@@ -34,19 +40,37 @@ const MIME = {
 
 designsystem.ensureDefault();
 
+/* playwright-core loads from thousands of small files; on a network or synced
+ * folder that takes minutes per render. Keep a local copy, refreshed when the
+ * installed version changes. Runs in the background; renders fall back to the
+ * project copy until it lands. */
+(function warmPlaywrightCache() {
+  try {
+    const src = path.join(__dirname, 'node_modules', 'playwright-core', 'package.json');
+    if (!fs.existsSync(src)) return;
+    const cache = path.join(os.homedir(), '.cache', 'drafthouse', 'pw', 'node_modules', 'playwright-core', 'package.json');
+    const want = JSON.parse(fs.readFileSync(src, 'utf8')).version;
+    let have = null;
+    try { have = JSON.parse(fs.readFileSync(cache, 'utf8')).version; } catch {}
+    if (have === want) return;
+    const { spawn } = require('child_process');
+    spawn(process.execPath, [path.join(__dirname, 'scripts', 'pw.mjs'), '--cache'], { stdio: 'ignore', detached: true }).unref();
+  } catch { /* renders still work from node_modules */ }
+})();
+
 function send(res, status, body, type = 'application/json') {
   const data = typeof body === 'string' ? body : JSON.stringify(body);
   res.writeHead(status, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(data) });
   res.end(data);
 }
 
-function readBody(req) {
+function readBody(req, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > BODY_LIMIT) { reject(new Error('Body too large')); req.destroy(); return; }
+      if (size > limit) { reject(new Error('Body too large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -458,7 +482,20 @@ const routes = [
       if (body.name) project.name = body.name;
       if (body.designSystemId !== undefined) project.designSystemId = body.designSystemId;
       if (body.artifact && body.artifact.html) project.artifact = { html: body.artifact.html, overrides: body.artifact.overrides || (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} } };
-      else if (body.overrides) project.artifact = Object.assign(project.artifact || { html: '' }, { overrides: body.overrides });
+      else if (body.overrides) {
+        const ab = store.activeArtboard(project);
+        const html = (ab && ab.html) || (project.artifact && project.artifact.html) || '';
+        const next = { vars: body.overrides.vars || {}, texts: body.overrides.texts || {}, knobs: knobs.sanitize(knobs.read(html).knobs, body.overrides.knobs || {}) };
+        project.artifact = Object.assign(project.artifact || { html: '' }, { overrides: next });
+        if (ab) { ab.overrides = next; ab.updated = Date.now(); }
+      }
+      // A hand edit on the canvas (text or arrange) lands on the active artboard
+      // and becomes a version, so it can be undone from History.
+      if (body.artifact && body.artifact.html) {
+        const ab = store.activeArtboard(project);
+        if (ab) { ab.html = body.artifact.html; ab.updated = Date.now(); }
+        if (body.note) pushVersion(project, String(body.note));
+      }
       if (body.props) {
         project.props = Object.assign({}, project.props || {}, body.props);
         if (project.artifact) project.artifact.props = project.props;
@@ -468,6 +505,65 @@ const routes = [
       store.saveProject(project);
       send(res, 200, { ok: true });
     } catch { send(res, 404, { error: 'Project not found' }); }
+  }],
+
+  /* Attachments: images and documents for the model, images for the design. */
+  ['POST /api/projects/:id/attachments', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    let body;
+    try { body = await readBody(req, UPLOAD_LIMIT); } catch (e) { return send(res, 413, { error: 'Upload too large: ' + e.message }); }
+    const files = Array.isArray(body.files) ? body.files : [];
+    if (!files.length) return send(res, 400, { error: 'files: [{ name, data (base64) }] is required' });
+    const added = [];
+    const errors = [];
+    for (const f of files) {
+      try {
+        const data = Buffer.from(String(f.data || '').replace(/^data:[^,]*,/, ''), 'base64');
+        added.push(attachments.add(project, { name: f.name, data }));
+      } catch (e) { errors.push({ name: f.name, error: e.message }); }
+    }
+    store.saveProject(project);
+    send(res, added.length ? 200 : 400, { attachments: added, errors, error: added.length ? undefined : (errors[0] && errors[0].error) });
+  }],
+  ['GET /api/projects/:id/attachments', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    send(res, 200, { attachments: attachments.list(project) });
+  }],
+  ['GET /api/projects/:id/attachments/:aid', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    const a = project && attachments.get(project, params.aid);
+    if (!a) return send(res, 404, { error: 'Attachment not found' });
+    let data;
+    try { data = attachments.readFile(project, a); } catch { return send(res, 404, { error: 'Attachment file missing' }); }
+    // Uploaded SVG or HTML must never run as studio script: sandbox the response.
+    res.writeHead(200, {
+      'Content-Type': a.kind === 'image' ? a.mime : 'application/octet-stream',
+      'Content-Length': data.length,
+      'Content-Security-Policy': "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=3600',
+      ...(a.kind === 'image' ? {} : { 'Content-Disposition': `attachment; filename="${a.name.replace(/[^\w.-]+/g, '_')}"` }),
+    });
+    res.end(data);
+  }],
+  ['DELETE /api/projects/:id/attachments/:aid', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    if (!attachments.remove(project, params.aid)) return send(res, 404, { error: 'Attachment not found' });
+    store.saveProject(project);
+    send(res, 200, { ok: true, attachments: attachments.list(project) });
+  }],
+
+  /* Knobs: the design's own sliders, with current values. */
+  ['GET /api/projects/:id/knobs', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    const ab = pickArtboard(project, req);
+    const { knobs: list, source } = knobs.read((ab && ab.html) || '');
+    const values = knobs.sanitize(list, ((ab && ab.overrides) || {}).knobs || {});
+    send(res, 200, { knobs: list, source, values });
   }],
 
   /* Editable props: the schema the artifact declares, with current values. */
@@ -503,41 +599,58 @@ const routes = [
       if (!project.artifact || !project.artifact.html) return send(res, 400, { error: 'No artifact yet' });
       const url = new URL(req.url, 'http://localhost');
       const want = url.searchParams.get('artboard');
-      const ab = want ? project.artboards.find((a) => a.id === want) : store.activeArtboard(project);
+      let ab = want ? project.artboards.find((a) => a.id === want) : store.activeArtboard(project);
+      // The active screen may be a fresh empty one: show the first screen that has a design.
+      if (!want && (!ab || !ab.html)) ab = project.artboards.find((a) => a.html) || ab;
       if (!ab || !ab.html) return send(res, 404, { error: 'Artboard not found or empty' });
-      const withProps = props.apply(ab.html, props.valuesFor(props.readSchemaSafe(ab.html), project.props || ab.props || {}));
-      const html = applyOverrides(withProps, ab.overrides || {});
-      send(res, 200, html, 'text/html');
+      send(res, 200, standaloneDoc(project, ab), 'text/html');
     } catch { send(res, 404, { error: 'Project not found' }); }
   }],
 
   /* Export every artboard as one standalone HTML file with tab switching. */
   ['GET /api/projects/:id/export/all', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    const abs = (project.artboards || []).filter((a) => a.html);
+    if (!abs.length) return send(res, 400, { error: 'No artifact yet' });
+    send(res, 200, exportIndex(project, abs), 'text/html');
+  }],
+
+  /* PDF of one artboard (the active one unless ?artboard= names another). */
+  ['GET /api/projects/:id/export.pdf', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    const ab = pickArtboard(project, req);
+    if (!ab || !ab.html) return send(res, 400, { error: 'Nothing to export yet' });
     try {
-      const project = store.loadProject(params.id);
-      const abs = (project.artboards || []).filter((a) => a.html);
-      if (!abs.length) return send(res, 400, { error: 'No artifact yet' });
-      const pages = abs.map((a) => ({
-        id: a.id, name: a.name,
-        doc: applyOverrides(
-          props.apply(a.html, props.valuesFor(props.readSchemaSafe(a.html), a.props || project.props || {})),
-          a.overrides || {}
-        ).replace(/<\/?html[^>]*>|<\/?body[^>]*>/gi, ''),
-      }));
-      const index = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(project.name)} — all screens</title>
-<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#1c1c1c;color:#eee}
-#tabs{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid #333;overflow-x:auto}
-#tabs button{font:inherit;padding:6px 14px;border-radius:99px;border:1px solid #444;background:transparent;color:#ccc;cursor:pointer}
-#tabs button.on{background:#eee;color:#111;border-color:#eee}
-.stage{height:calc(100vh - 53px)}iframe{width:100%;height:100%;border:0;background:#fff;display:none}
-iframe.on{display:block}</style></head><body>
-<div id="tabs">${pages.map((p, i) => `<button data-ab="${i}" class="${i === 0 ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
-<div class="stage">${pages.map((p, i) => `<iframe id="ab${i}"${i === 0 ? ' class="on"' : ''} srcdoc="${esc(p.doc).replace(/"/g, '&quot;')}" sandbox="allow-scripts"></iframe>`).join('')}</div>
-<script>var tabs=document.getElementById('tabs');tabs.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.dataset.ab;[].forEach.call(document.querySelectorAll('#tabs button'),function(x){x.classList.toggle('on',x===b)});[].forEach.call(document.querySelectorAll('iframe'),function(x,n){x.classList.toggle('on',String(n)===i)})});</script>
-</body></html>`;
-      send(res, 200, index, 'text/html');
-    } catch { send(res, 404, { error: 'Project not found' }); }
+      const buf = await exporter.pdf(standaloneDoc(project, ab), project.type);
+      sendFile(res, buf, 'application/pdf', `${exporter.slug(project.name)}${project.artboards.length > 1 ? '-' + exporter.slug(ab.name) : ''}.pdf`);
+    } catch (e) { send(res, 500, { error: e.message }); }
+  }],
+
+  /* PPTX: every artboard, slide decks split into their frames, text editable. */
+  ['GET /api/projects/:id/export.pptx', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    const abs = (project.artboards || []).filter((a) => a.html);
+    if (!abs.length) return send(res, 400, { error: 'Nothing to export yet' });
+    try {
+      const docs = abs.map((ab) => ({ name: ab.name, type: project.type, html: standaloneDoc(project, ab) }));
+      const { buffer, slides } = await exporter.deck(docs, project.name);
+      res.setHeader('X-Slide-Count', String(slides));
+      sendFile(res, buffer, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${exporter.slug(project.name)}.pptx`);
+    } catch (e) { send(res, 500, { error: e.message }); }
+  }],
+
+  /* ZIP folder: one HTML file per screen, images as files, HANDOFF.md. */
+  ['GET /api/projects/:id/export.zip', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    if (!project) return send(res, 404, { error: 'Project not found' });
+    const abs = (project.artboards || []).filter((a) => a.html);
+    if (!abs.length) return send(res, 400, { error: 'Nothing to export yet' });
+    const docs = abs.map((ab) => ({ name: ab.name, html: standaloneDoc(project, ab, { inline: false }) }));
+    const buf = exporter.folder(project, docs, exportIndex(project, abs));
+    sendFile(res, buf, 'application/zip', `${exporter.slug(project.name)}.zip`);
   }],
 
   /* Artboard management: create, rename, delete. */
@@ -590,6 +703,18 @@ iframe.on{display:block}</style></head><body>
 
   ['POST /api/design-systems', async (req, res) => {
     const body = await readBody(req);
+    if (body.url || body.repo) {
+      // A configured model picks roles from what was found; without one the
+      // name and measurement heuristics decide. Either way no value is invented.
+      let chat = null;
+      try { const cfg = modelCfg(); chat = (msgs) => gateway.chat(cfg, msgs, { temperature: 0.1 }); } catch { chat = null; }
+      try {
+        const draft = body.url
+          ? await dsimport.fromUrl(String(body.url), { name: body.name, chat })
+          : await dsimport.fromRepo(String(body.repo), { name: body.name, chat });
+        return send(res, 200, store.saveSystem(draft));
+      } catch (e) { return send(res, 422, { error: e.message }); }
+    }
     if (body.css) {
       const draft = designsystem.fromCss(body.name, body.css);
       const saved = store.saveSystem(draft);
@@ -668,9 +793,9 @@ async function handleRefine(req, res) {
   project.chat.push({ role: 'user', content: body.comment || body.text || body.instruction || 'refine' });
   // The user may be viewing a non-current variant take — refine what they see.
   const baseHtml = body.baseHtml || project.artifact.html;
-  const messages = prompt.refineMessages(
+  const messages = attachments.attach(prompt.refineMessages(
     project.chat, baseHtml, body, project.designSystemId, project.direction, project.type
-  );
+  ), project, body.attachments);
   const acc = deltaHandler(res);
   sseStart(res);
   const abort = new AbortController();
@@ -678,7 +803,11 @@ async function handleRefine(req, res) {
   try {
     claimProject(project.id);
     const adapter = body.adapter && adapters.DEFS[body.adapter] ? body.adapter : null;
-    const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.4, timeoutMs: 900000, signal: abort.signal });
+    const full = await modelTurn(messages, {
+      onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.4, timeoutMs: 900000, signal: abort.signal,
+      attach: { project, ids: body.attachments },
+      onImagesDropped: () => sse(res, { type: 'notice', text: 'This model could not read the attached images, so it only saw their file names.' }),
+    });
     const html0 = gateway.extractHtml(full);
     if (!html0) {
       project.chat.push({ role: 'assistant', content: full });
@@ -686,6 +815,7 @@ async function handleRefine(req, res) {
       sse(res, { type: 'chat', text: full, projectId: project.id });
     } else {
       const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '', {
+        project,
         paletteId: body.palette || project.palette || null,
         typographyId: body.typography || project.typography || null,
         tint: project.tint || null,
@@ -713,6 +843,54 @@ function applyOverrides(html, overrides) {
   return html.replace(/<\/head>/i, `  <style>${style}</style>\n</head>`);
 }
 
+/** The artboard ?artboard= names, else the active one. */
+function pickArtboard(project, req) {
+  const want = new URL(req.url, 'http://localhost').searchParams.get('artboard');
+  return want ? project.artboards.find((a) => a.id === want) : store.activeArtboard(project);
+}
+
+/**
+ * One artboard as a document that stands alone: props applied, slider and
+ * knob values baked in, attachments inlined (or left as URLs for the ZIP,
+ * which relinks them to files).
+ */
+function standaloneDoc(project, ab, opts = {}) {
+  const withProps = props.apply(ab.html, props.valuesFor(props.readSchemaSafe(ab.html), project.props || ab.props || {}));
+  let html = applyOverrides(withProps, ab.overrides || {});
+  const knobCss = knobs.css(((ab.overrides || {}).knobs) || {});
+  if (knobCss) html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `<style id="dh-knob-values">${knobCss}</style>\n</head>`) : `<style>${knobCss}</style>` + html;
+  return opts.inline === false ? html : attachments.inline(html, project);
+}
+
+function exportIndex(project, abs) {
+  const pages = abs.map((a) => ({
+    name: a.name,
+    doc: standaloneDoc(project, a).replace(/<\/?html[^>]*>|<\/?body[^>]*>/gi, ''),
+  }));
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(project.name)} — all screens</title>
+<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#1c1c1c;color:#eee}
+#tabs{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid #333;overflow-x:auto}
+#tabs button{font:inherit;padding:6px 14px;border-radius:99px;border:1px solid #444;background:transparent;color:#ccc;cursor:pointer}
+#tabs button.on{background:#eee;color:#111;border-color:#eee}
+.stage{height:calc(100vh - 53px)}iframe{width:100%;height:100%;border:0;background:#fff;display:none}
+iframe.on{display:block}</style></head><body>
+<div id="tabs">${pages.map((p, i) => `<button data-ab="${i}" class="${i === 0 ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
+<div class="stage">${pages.map((p, i) => `<iframe id="ab${i}"${i === 0 ? ' class="on"' : ''} srcdoc="${esc(p.doc).replace(/"/g, '&quot;')}" sandbox="allow-scripts"></iframe>`).join('')}</div>
+<script>var tabs=document.getElementById('tabs');tabs.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.dataset.ab;[].forEach.call(document.querySelectorAll('#tabs button'),function(x){x.classList.toggle('on',x===b)});[].forEach.call(document.querySelectorAll('iframe'),function(x,n){x.classList.toggle('on',String(n)===i)})});</script>
+</body></html>`;
+}
+
+function sendFile(res, buf, type, filename) {
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Content-Length': buf.length,
+    'Content-Disposition': `attachment; filename="${filename.replace(/[^\w.-]+/g, '_')}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.end(buf);
+}
+
 function buildOverrideStyle(overrides) {
   const vars = (overrides && overrides.vars) || {};
   const rules = [];
@@ -727,6 +905,7 @@ function mergeOverrides(prev, next) {
   return {
     vars: Object.assign({}, (prev && prev.vars) || {}, (next && next.vars) || {}),
     texts: Object.assign({}, (prev && prev.texts) || {}, (next && next.texts) || {}),
+    knobs: Object.assign({}, (prev && prev.knobs) || {}, (next && next.knobs) || {}),
   };
 }
 
@@ -805,14 +984,17 @@ async function turnForHtml(messages, opts) {
 async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = {}) {
   // Colour, type and structure are separate axes; the gate must judge the same
   // composition the prompt was built from.
-  const { system } = compose.composeSystem({
+  const { system, dir } = compose.composeSystem({
     designSystemId,
     directionId,
     paletteId: opts.paletteId,
     typographyId: opts.typographyId,
     tint: opts.tint || null,
   });
-  const gateOpts = { type: opts.type || null, brief: opts.brief || brief || null };
+  // Attachment URLs only resolve inside the studio; the headless gate and the
+  // critic's screenshot need the images inlined to see the real layout.
+  const standalone = (h) => (opts.project ? attachments.inline(h, opts.project) : h);
+  const gateOpts = { type: opts.type || null, brief: opts.brief || brief || null, renderHtml: opts.project ? standalone : null };
   let report = await gate.run(html, system, gateOpts);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
@@ -882,7 +1064,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
       try {
         const tmpHtml = path.join(os.tmpdir(), `dh-critic-${Date.now()}.html`);
         const tmpPng = tmpHtml.replace(/\.html$/, '.png');
-        fs.writeFileSync(tmpHtml, html);
+        fs.writeFileSync(tmpHtml, standalone(html));
         execFileSync(process.execPath, [path.join(__dirname, 'scripts', 'shot.mjs'), tmpHtml, tmpPng, '1440', '900'], { timeout: 45000 });
         const b64 = fs.readFileSync(tmpPng).toString('base64');
         shotDataUrl = `data:image/png;base64,${b64}`;
@@ -973,17 +1155,28 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
 /* Run one model turn: through a detected harness CLI (adapter mode) when
    asked, otherwise through the configured OpenAI-compatible provider. */
 function flattenMessages(messages) {
-  return messages.map((m) => (m.role === 'system' ? m.content : m.content)).join('\n\n');
+  return messages.map((m) => gateway.contentText(m.content)).join('\n\n');
 }
 
 async function modelTurn(messages, opts = {}) {
   if (opts.adapter) {
     // Dual-channel delivery: ask for stdout AND a file — agentic CLIs differ
     // in which they do, and narration sometimes replaces the printout.
-    const flat = flattenMessages(messages) + '\n\nDELIVERY: Your final message must include the complete HTML document in one code block. Also save the exact same document as design.html in the current working directory.';
+    // Harness CLIs read files, not image parts: copy this turn's attachments
+    // into the sandbox and point at them.
+    let cwd;
+    let filesNote = '';
+    const ids = opts.attach && opts.attach.ids;
+    if (ids && ids.length) {
+      cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-harness-'));
+      const copied = attachments.copyInto(opts.attach.project, ids, cwd);
+      if (copied.length) filesNote = '\n\nATTACHED FILES (in the current directory): ' + copied.map((c) => `${c.rel} (${c.a.kind})`).join(', ') + '. Open the images to see them. In the HTML, reference an image by the studio src given above, not by this path.';
+    }
+    const flat = flattenMessages(messages) + filesNote + '\n\nDELIVERY: Your final message must include the complete HTML document in one code block. Also save the exact same document as design.html in the current working directory.';
     const full = await adapters.runAdapter(opts.adapter, flat, {
       onDelta: opts.onDelta,
       timeoutMs: opts.timeoutMs,
+      cwd,
     });
     let text = full.stdout;
     if (!gateway.extractHtml(text) && full.files && full.files.length) {
@@ -994,7 +1187,7 @@ async function modelTurn(messages, opts = {}) {
     }
     return text;
   }
-  return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature, signal: opts.signal });
+  return gateway.chatStream(modelCfg(), messages, { onDelta: opts.onDelta, temperature: opts.temperature, signal: opts.signal, onImagesDropped: opts.onImagesDropped });
 }
 
 /* Streaming generate: SSE to the browser. Supports N variants (A, B, C…). */
@@ -1033,6 +1226,7 @@ async function handleGenerate(req, res) {
       paletteId: body.palette || body.paletteId || proj.palette || null,
       typographyId: body.typography || body.typographyId || proj.typography || null,
       tint: body.tint || proj.tint || null,
+      attachments: attachments.pick(proj, body.attachments).map((a) => a.id),
     });
   } finally { releaseProject(proj.id); }
 }
@@ -1051,6 +1245,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
     const adapter = adapterId && adapters.DEFS[adapterId] ? adapterId : null;
     if (adapter) sse(res, { type: 'chat', text: `Driving ${adapters.DEFS[adapter].name}…` });
     const variants = [];
+    let imagesNoted = false;
     for (let i = 0; i < variantCount; i++) {
       const letter = String.fromCharCode(65 + i);
       const note = variantCount > 1 ? `${brief}\n\n(VARIANT ${letter} of ${variantCount}: make this take visibly DIFFERENT from the others — different layout structure and emphasis, same brief and type.)` : brief;
@@ -1065,15 +1260,20 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const tint = axes.tint || project.tint || null;
       if (paletteId) project.palette = paletteId;
       if (typographyId) project.typography = typographyId;
-      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type, { paletteId, typographyId, tint });
-      const { full, html: html0 } = await turnForHtml(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
+      const attachIds = axes.attachments || [];
+      const messages = attachments.attach(prompt.generateMessages(note, dsId, dirId || project.direction, project.type, { paletteId, typographyId, tint }), project, attachIds);
+      const { full, html: html0 } = await turnForHtml(messages, {
+        onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal,
+        attach: { project, ids: attachIds },
+        onImagesDropped: () => { if (!imagesNoted) { imagesNoted = true; sse(res, { type: 'notice', text: 'This model could not read the attached images, so it only saw their file names. Set a vision model in Settings to use images.' }); } },
+      });
       const form = extractForm(full);
       if (form) {
         if (i > 0) continue; // interview only on the first round
         // Interview turn: the model asked clarifying questions instead of generating.
         directions.enrichFormQuestions(form.questions);
         types.enrichFormQuestions(form.questions);
-        project.pendingForm = { brief, questions: form.questions, artboardId: project.activeArtboard };
+        project.pendingForm = { brief, questions: form.questions, artboardId: project.activeArtboard, attachments: axes.attachments || [] };
         project.chat.push({ role: 'assistant', content: full.replace(/<dh-form>[\s\S]*?<\/dh-form>/, '').trim() });
         store.saveProject(project);
         sse(res, { type: 'form', questions: form.questions, projectId: project.id });
@@ -1092,7 +1292,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       }
       project.pendingForm = null;
       const dirUsed = directionId || project.direction;
-      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief, { paletteId, typographyId, tint });
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief, { paletteId, typographyId, tint, project });
       const { html, suggestions } = extractSuggestions(gated);
       const isCurrent = i === variantCount - 1;
       // Land into the active artboard, then snapshot.
@@ -1160,6 +1360,7 @@ async function handleAnswers(req, res, params) {
   if (!project.pendingForm) return send(res, 400, { error: 'No pending questions for this project' });
   const { brief, questions } = project.pendingForm;
   const formArtboard = project.pendingForm.artboardId;
+  const formAttachments = project.pendingForm.attachments || [];
   project.pendingForm = null;
   if (formArtboard && project.artboards.some((a) => a.id === formArtboard)) {
     project.activeArtboard = formArtboard;
@@ -1187,7 +1388,7 @@ async function handleAnswers(req, res, params) {
   store.saveProject(project);
   try {
     claimProject(project.id);
-    await runGenerate(res, project, answersText, project.designSystemId, directionId);
+    await runGenerate(res, project, answersText, project.designSystemId, directionId, 1, null, { attachments: formAttachments });
   } finally { releaseProject(project.id); }
 }
 

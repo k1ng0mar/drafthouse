@@ -1,0 +1,340 @@
+'use strict';
+/* Home: the studio opens here, not on an empty canvas.
+ * A prompt box to start something new, recent projects with live thumbnails,
+ * and the design systems designs are bound to.
+ * Routes: #/ is home, #/p/<id> is a project. */
+
+const home = { type: null, variants: 1, files: [] };
+
+const EXAMPLES = [
+  ['website', 'Landing page for a night-shift bakery in Rotterdam that delivers to hospital staff'],
+  ['mobile-app', 'Habit tracker app for people recovering from burnout, three screens'],
+  ['dashboard', 'Ops dashboard for a regional bike-share: docks, rebalancing vans, outages'],
+  ['slides', 'Six-slide investor update for a seed-stage climate hardware startup'],
+  ['one-pager', 'One-page proposal for a school garden programme, printable'],
+];
+
+function route() {
+  const m = location.hash.match(/^#\/p\/([\w-]+)/);
+  return m ? { view: 'project', id: m[1] } : { view: 'home' };
+}
+
+function setView(view) {
+  document.documentElement.dataset.view = view;
+  $('home').hidden = view !== 'home';
+  $('workspace').hidden = view !== 'project';
+}
+
+async function showHome() {
+  setView('home');
+  document.title = 'Drafthouse Studio';
+  sessionStorage.removeItem('dh-project');
+  state.project = null;
+  delete document.documentElement.dataset.project;
+  renderHomeSystems();
+  renderHomeProjects();
+  renderHomeTray();
+  setTimeout(() => $('home-input').focus(), 0);
+}
+
+async function onRoute() {
+  const r = route();
+  if (r.view === 'project') {
+    setView('project');
+    if (!state.project || state.project.id !== r.id) {
+      try { await openProject({ id: r.id }); }
+      catch (e) { location.hash = '#/'; addMsg('error', 'Could not open that project: ' + e.message); }
+    }
+  } else {
+    showHome();
+  }
+}
+
+function timeAgo(iso) {
+  const t = new Date(iso).getTime();
+  if (!t) return '';
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  if (s < 86400 * 14) return Math.round(s / 86400) + ' d ago';
+  return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+const TYPE_LABEL = { website: 'Website', 'web-app': 'Web app', 'mobile-app': 'Mobile app', dashboard: 'Dashboard', slides: 'Slides', 'one-pager': 'One-pager', social: 'Social', wireframe: 'Wireframe', 'design-system': 'Design system' };
+
+/* Thumbnails are the real page drawn small; scale each to its card's width. */
+const thumbObserver = new ResizeObserver((entries) => {
+  for (const e of entries) {
+    const f = e.target.querySelector('iframe');
+    if (!f) continue;
+    const w = e.contentRect.width;
+    f.style.transform = f.classList.contains('narrow') ? `translateX(-50%) scale(${(e.contentRect.height / 270).toFixed(4)})` : `scale(${(w / 1280).toFixed(4)})`;
+  }
+});
+
+async function renderHomeProjects() {
+  const host = $('home-projects');
+  let list = [];
+  try { list = (await api('/api/projects')).projects || []; } catch (e) { host.textContent = 'Could not load projects: ' + e.message; return; }
+  host.textContent = '';
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'home-empty';
+    p.textContent = 'Your projects will show up here.';
+    host.appendChild(p);
+    return;
+  }
+  for (const pr of list.slice(0, 24)) {
+    const card = document.createElement('article');
+    card.className = 'project-card';
+    const link = document.createElement('a');
+    link.href = '#/p/' + pr.id;
+    link.className = 'project-thumb';
+    link.setAttribute('aria-label', 'Open ' + pr.name);
+    if (pr.hasArtifact) {
+      const frame = document.createElement('iframe');
+      frame.loading = 'lazy';
+      frame.tabIndex = -1;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('sandbox', '');
+      frame.src = '/api/projects/' + pr.id + '/export';
+      if (pr.type === 'mobile-app') frame.classList.add('narrow');
+      link.appendChild(frame);
+      thumbObserver.observe(link);
+    } else {
+      const blank = document.createElement('span');
+      blank.className = 'project-blank';
+      blank.textContent = 'No design yet';
+      link.appendChild(blank);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'project-meta';
+    const name = document.createElement('a');
+    name.href = '#/p/' + pr.id;
+    name.className = 'project-name';
+    name.textContent = pr.name;
+    name.title = pr.name;
+    const sub = document.createElement('span');
+    sub.className = 'project-sub';
+    sub.textContent = [TYPE_LABEL[pr.type] || null, pr.screens > 1 ? pr.screens + ' screens' : null, timeAgo(pr.updated)].filter(Boolean).join(' · ');
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'project-del';
+    del.textContent = 'Delete';
+    del.setAttribute('aria-label', 'Delete ' + pr.name);
+    del.onclick = async () => {
+      if (!confirm(`Delete “${pr.name}”? Its versions and files go too. This can't be undone.`)) return;
+      await api('/api/projects/' + pr.id, null, 'DELETE').catch((e) => alert(e.message));
+      renderHomeProjects();
+    };
+    meta.append(name, sub, del);
+    card.append(link, meta);
+    host.appendChild(card);
+  }
+}
+
+async function renderHomeSystems() {
+  const host = $('home-systems');
+  const sel = $('home-system');
+  let systems = [];
+  try {
+    const list = (await api('/api/design-systems')).systems || [];
+    systems = await Promise.all(list.map((s) => api('/api/design-systems/' + s.id).catch(() => s)));
+  } catch { systems = []; }
+  const chosen = sel.value || localStorage.getItem('dh-home-system') || '';
+  sel.innerHTML = '<option value="">Studio picks a direction</option>' + systems.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  sel.value = systems.some((s) => s.id === chosen) ? chosen : '';
+  host.textContent = '';
+  for (const s of systems) {
+    const c = ((s.tokens || {}).colors) || {};
+    const f = ((s.tokens || {}).fonts) || {};
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'system-card' + (sel.value === s.id ? ' on' : '');
+    card.setAttribute('aria-pressed', String(sel.value === s.id));
+    card.title = 'Use ' + s.name + ' for the next project';
+    const sw = document.createElement('span');
+    sw.className = 'system-swatch';
+    sw.style.background = c.background || '#fff';
+    sw.style.color = c.text || '#111';
+    const aa = document.createElement('span');
+    aa.className = 'system-aa';
+    aa.textContent = 'Aa';
+    aa.style.fontFamily = f.heading || 'inherit';
+    const dot = document.createElement('i');
+    dot.style.background = c.accent || '#888';
+    const bar = document.createElement('i');
+    bar.className = 'bar';
+    bar.style.background = c.surface || c.background || '#eee';
+    bar.style.borderColor = c.border || 'transparent';
+    sw.append(aa, dot, bar);
+    const name = document.createElement('strong');
+    name.textContent = s.name;
+    const src = document.createElement('span');
+    src.textContent = { builtin: 'Built in', generated: 'Described', 'css-import': 'From CSS', 'url-import': 'From a website', 'repo-import': 'From a repo' }[s.source] || s.source || '';
+    card.append(sw, name, src);
+    card.onclick = () => {
+      sel.value = sel.value === s.id ? '' : s.id;
+      localStorage.setItem('dh-home-system', sel.value);
+      renderHomeSystems();
+    };
+    host.appendChild(card);
+  }
+  for (const [tab, label, note] of [['url', 'From a website', 'Measure a live site'], ['repo', 'From a repo', 'Read tokens and components'], ['describe', 'Describe a brand', 'The model writes the tokens']]) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'system-card add';
+    add.innerHTML = `<span class="system-swatch plus" aria-hidden="true">＋</span><strong>${label}</strong><span>${note}</span>`;
+    add.onclick = () => openSystemDialog(tab);
+    host.appendChild(add);
+  }
+}
+
+/* Called by the design-system dialog after it creates one. */
+function onSystemsChanged(system) {
+  if (document.documentElement.dataset.view === 'home' && system) {
+    $('home-system').value = system.id;
+    localStorage.setItem('dh-home-system', system.id);
+    renderHomeSystems();
+  }
+}
+
+function renderHomeExamples() {
+  const host = $('home-examples');
+  host.textContent = '';
+  const label = document.createElement('span');
+  label.className = 'home-examples-label';
+  label.textContent = 'Try';
+  host.appendChild(label);
+  for (const [type, text] of EXAMPLES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'example';
+    b.textContent = text;
+    b.onclick = () => { $('home-input').value = text; setHomeType(type); $('home-input').focus(); };
+    host.appendChild(b);
+  }
+}
+
+function setHomeType(type) {
+  home.type = home.type === type ? null : type;
+  document.querySelectorAll('.type-pill').forEach((p) => {
+    const on = p.dataset.type === home.type;
+    p.classList.toggle('on', on);
+    p.setAttribute('aria-checked', String(on));
+  });
+}
+
+function renderHomeTray() {
+  const tray = $('home-attach-tray');
+  tray.textContent = '';
+  tray.classList.toggle('hidden', !home.files.length);
+  home.files.forEach((file, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'attach-chip ready';
+    if (/^image\//.test(file.type)) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.alt = '';
+      chip.appendChild(img);
+    } else {
+      const tag = document.createElement('span');
+      tag.className = 'attach-ext';
+      tag.textContent = (file.name.split('.').pop() || 'doc').slice(0, 4).toUpperCase();
+      chip.appendChild(tag);
+    }
+    const label = document.createElement('span');
+    label.className = 'attach-label';
+    label.innerHTML = `<span class="attach-name"></span><span class="attach-meta"></span>`;
+    label.firstChild.textContent = file.name;
+    label.lastChild.textContent = fmtSize(file.size);
+    chip.appendChild(label);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'attach-remove';
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Remove ' + file.name);
+    x.onclick = () => { home.files.splice(i, 1); renderHomeTray(); };
+    chip.appendChild(x);
+    tray.appendChild(chip);
+  });
+}
+
+function addHomeFiles(list) {
+  for (const f of list || []) {
+    if (f.size > ATTACH_MAX) { alert(`${f.name} is over the 15 MB limit.`); continue; }
+    home.files.push(f);
+  }
+  renderHomeTray();
+}
+
+/** Start a project from the home composer and hand over to the workspace. */
+async function startFromHome(e) {
+  if (e) e.preventDefault();
+  const brief = $('home-input').value.trim() || (home.files.length ? 'Use the attached files.' : '');
+  if (!brief) { $('home-input').focus(); return; }
+  const btn = $('home-start');
+  btn.disabled = true;
+  btn.textContent = 'Starting…';
+  try {
+    const systemId = $('home-system').value || null;
+    const project = await api('/api/projects', { name: brief.slice(0, 60), designSystemId: systemId });
+    const files = home.files.slice();
+    home.files = [];
+    $('home-input').value = '';
+    renderHomeTray();
+    // Open first, then set the address without a hashchange: a second open
+    // racing this one would wipe the chat the brief is about to land in.
+    await openProject({ id: project.id });
+    history.pushState(null, '', '#/p/' + project.id);
+    setView('project');
+    if (systemId && $('design-system')) $('design-system').value = systemId;
+    state.type = home.type;
+    state.variants = home.variants;
+    $('btn-variants').classList.toggle('active', home.variants > 1);
+    $('btn-variants').setAttribute('aria-pressed', String(home.variants > 1));
+    if (files.length) await attachFiles(files);
+    $('composer-input').value = brief;
+    $('btn-send').click();
+  } catch (err) {
+    addMsg('error', 'Could not start: ' + err.message);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Start';
+}
+
+$('home-composer').addEventListener('submit', startFromHome);
+$('home-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); startFromHome(); }
+});
+$('home-input').addEventListener('paste', (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length) { e.preventDefault(); addHomeFiles(files); }
+});
+$('home-attach').onclick = () => {
+  const input = $('attach-input');
+  input.dataset.target = 'home';
+  input.click();
+};
+document.querySelectorAll('.type-pill').forEach((p) => { p.onclick = () => setHomeType(p.dataset.type); });
+$('home-variants').onclick = () => {
+  home.variants = home.variants > 1 ? 1 : 3;
+  $('home-variants').classList.toggle('active', home.variants > 1);
+  $('home-variants').setAttribute('aria-pressed', String(home.variants > 1));
+};
+$('home-system').onchange = () => { localStorage.setItem('dh-home-system', $('home-system').value); renderHomeSystems(); };
+$('home-blank').onclick = async () => {
+  const p = await api('/api/projects', { name: 'Untitled design', designSystemId: $('home-system').value || null });
+  location.hash = '#/p/' + p.id;
+};
+{
+  const zone = $('home-composer');
+  zone.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); zone.classList.add('drop-target'); } });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drop-target'));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('drop-target'); addHomeFiles(e.dataTransfer.files); });
+}
+
+renderHomeExamples();
+window.addEventListener('hashchange', onRoute);

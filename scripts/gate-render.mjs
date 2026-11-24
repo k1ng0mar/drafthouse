@@ -12,35 +12,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { findPlaywright, findChrome as findChromePath } from './pw.mjs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 
 const file = process.argv[2];
 if (!file) { console.log(JSON.stringify({ ok: false, why: 'no file argument', findings: [] })); process.exit(0); }
 
-function findPlaywright() {
-  const bases = [
-    path.resolve(process.cwd(), 'node_modules'),
-    process.env.DRAFTHOUSE_PW_PATH,
-    path.join(os.homedir(), '.agents', 'skills', 'web-designer', 'node_modules'),
-    '/tmp/dh-skill/Web Designer/web-designer/node_modules',
-  ].filter(Boolean);
-  for (const base of bases) {
-    try { return createRequire(path.join(base, 'package.json'))('playwright-core'); } catch {}
-  }
-  return null;
-}
-
-function findChrome(pw) {
-  // Same discovery order as a real design tool: installed Chrome/Edge first.
-  for (const channel of ['chrome', 'msedge']) {
-    try { execFileSync(pw.execPath('chromium'), ['--version'], { stdio: 'ignore' }); } catch {}
-  }
-  const linuxPaths = ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
-  for (const p of linuxPaths) if (fs.existsSync(p)) return p;
-  return undefined; // let playwright use its own bundled chromium
-}
 
 const findings = [];
 const add = (severity, rule, message) => findings.push({ severity, rule, message });
@@ -52,7 +30,7 @@ try {
     process.exit(0);
   }
   const html = fs.readFileSync(file, 'utf8');
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(pw) });
+  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath() });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
   await page.waitForTimeout(400); // fonts / layout settle

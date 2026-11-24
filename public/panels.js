@@ -63,6 +63,7 @@ async function loadAssets() {
       `<div class="token-row"><span class="sw"><span class="dot" style="background:${esc(v)}"></span>${esc(k)}</span><code>${esc(v)}</code></div>`).join('');
     const fonts = t.fonts || {};
     body.innerHTML = `
+      <div id="asset-files-host"></div>
       <div class="version-card">
         <header><h3>${esc(meta ? meta.name : sid)}</h3><time>${esc(meta && meta.source || '')}</time></header>
         ${full && full.guidance ? `<p>${esc(full.guidance)}</p>` : ''}
@@ -72,6 +73,7 @@ async function loadAssets() {
       ${fonts.body ? `<div class="token-row"><span>Body</span><code>${esc(fonts.body)}</code></div>` : ''}
       ${t.radius ? `<div class="token-row"><span>Radius</span><code>${esc(t.radius)}</code></div>` : ''}
       <p class="assets-empty" style="margin-top:8px">The active system is injected into every generation as a hard constraint, and the gate verifies its contrast pairs.</p>`;
+    if (typeof renderProjectFiles === 'function') renderProjectFiles($('asset-files-host'));
   } catch (e) {
     body.innerHTML = '<div class="assets-empty">Could not load the design system: ' + esc(e.message) + '</div>';
   }

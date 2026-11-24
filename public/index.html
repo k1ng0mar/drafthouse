@@ -9,16 +9,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
-<script>document.documentElement.dataset.theme = localStorage.getItem('dh-theme') || 'folio';</script>
+<script>document.documentElement.dataset.theme = localStorage.getItem('dh-theme') || 'folio';
+document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project' : 'home';</script>
 </head>
 <body>
   <header id="topbar">
-    <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
-    <span class="crumb-sep" aria-hidden="true">/</span>
-    <input id="project-name" title="Project name" value="Untitled design">
-    <span id="version-badge" class="mono-badge hidden">v1</span>
+    <a class="brand" href="#/" title="All projects"><span class="brand-mark">D</span> Drafthouse</a>
+    <span class="crumb-sep project-only" aria-hidden="true">/</span>
+    <input id="project-name" class="project-only" title="Project name" value="Untitled design">
+    <span id="version-badge" class="mono-badge hidden project-only">v1</span>
 
-    <div class="mode-switch" role="tablist" aria-label="Workspace mode">
+    <div class="mode-switch project-only" role="tablist" aria-label="Workspace mode">
       <button role="tab" id="mode-canvas" class="mode-tab active" aria-selected="true">Canvas</button>
       <button role="tab" id="mode-code" class="mode-tab" aria-selected="false">Code</button>
     </div>
@@ -30,17 +31,75 @@
         <button class="theme-dot" data-theme-set="noir" role="radio" title="Noir (warm dark)"><i></i></button>
         <button class="theme-dot" data-theme-set="slate" role="radio" title="Slate (cool dark)"><i></i></button>
       </div>
-      <label class="field">
+      <label class="field project-only">
         <span>System</span>
         <select id="design-system"></select>
       </label>
-      <button id="btn-new-system" class="ghost" title="Create or import a design system">＋</button>
+      <button id="btn-new-system" class="ghost project-only" title="Create or import a design system">＋</button>
       <span id="model-badge" class="mono-badge" title="Active model provider">—</span>
       <button id="btn-settings" class="ghost">Settings</button>
-      <button id="btn-handoff" class="ghost" title="Download HANDOFF.md — tokens, type, fields and quality report">Handoff</button>
-      <button id="btn-export" class="primary">Export</button>
+      <div class="menu-wrap project-only">
+        <button id="btn-export" class="primary" aria-haspopup="menu" aria-expanded="false">Export</button>
+        <div id="export-menu" class="menu hidden" role="menu">
+          <button role="menuitem" data-export="html"><strong>HTML</strong><span>One standalone file, opens anywhere</span></button>
+          <button role="menuitem" data-export="pdf"><strong>PDF</strong><span>Slides one per page, pages as they look on screen</span></button>
+          <button role="menuitem" data-export="pptx"><strong>PowerPoint</strong><span>Every screen as slides, text stays editable</span></button>
+          <button role="menuitem" data-export="zip"><strong>Folder (ZIP)</strong><span>One HTML file per screen, images as files, HANDOFF.md</span></button>
+          <button role="menuitem" data-export="handoff"><strong>Handoff notes</strong><span>HANDOFF.md: tokens, contrast, type, fields, gate report</span></button>
+        </div>
+      </div>
     </div>
   </header>
+
+  <main id="home" aria-label="Home">
+    <section class="home-hero">
+      <h1 class="home-title">What are we making?</h1>
+      <p class="home-sub">Describe it, drop in a screenshot or a brief, and it lands on the canvas checked for contrast, overflow and filler copy.</p>
+      <form id="home-composer" class="home-composer" autocomplete="off">
+        <div id="home-attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
+        <textarea id="home-input" rows="3" aria-label="Describe what you want to make"
+          placeholder="A booking site for a small climbing gym in Sheffield, warm and a bit rough around the edges"></textarea>
+        <div class="home-types" role="radiogroup" aria-label="What kind of thing">
+          <button type="button" class="type-pill" data-type="website">Website</button>
+          <button type="button" class="type-pill" data-type="web-app">Web app</button>
+          <button type="button" class="type-pill" data-type="mobile-app">Mobile app</button>
+          <button type="button" class="type-pill" data-type="dashboard">Dashboard</button>
+          <button type="button" class="type-pill" data-type="slides">Slide deck</button>
+          <button type="button" class="type-pill" data-type="one-pager">One-pager</button>
+          <button type="button" class="type-pill" data-type="social">Social post</button>
+          <button type="button" class="type-pill" data-type="wireframe">Wireframe</button>
+          <button type="button" class="type-pill" data-type="design-system">Design system</button>
+        </div>
+        <div class="home-bar">
+          <button type="button" id="home-attach" class="ghost" title="Screenshots, logos, photos, DOCX, PPTX, XLSX, TXT, MD, CSV">Attach</button>
+          <label class="home-brand">Brand
+            <select id="home-system" aria-label="Design system"></select>
+          </label>
+          <button type="button" id="home-variants" class="ghost" aria-pressed="false" title="Make three different takes to compare">3 takes</button>
+          <span class="home-spacer"></span>
+          <span class="hint">Enter to start · Shift+Enter for a new line</span>
+          <button type="submit" id="home-start" class="primary">Start</button>
+        </div>
+      </form>
+      <div id="home-examples" class="home-examples" aria-label="Examples"></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="home-recent-h">
+      <header class="home-section-head">
+        <h2 id="home-recent-h">Recent</h2>
+        <button type="button" id="home-blank" class="ghost">New blank project</button>
+      </header>
+      <div id="home-projects" class="home-projects"></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="home-systems-h">
+      <header class="home-section-head">
+        <h2 id="home-systems-h">Design systems</h2>
+        <span class="home-section-note">Every design is bound to one. Import yours so output looks like your product.</span>
+      </header>
+      <div id="home-systems" class="home-systems"></div>
+    </section>
+  </main>
 
   <main id="workspace">
     <!-- ── Conversational rail ─────────────────────────────── -->
@@ -59,35 +118,11 @@
           <div id="suggestion-list"></div>
         </div>
         <div id="composer">
-          <div id="clarify" class="hidden">
-            <div class="clarify-q" data-q="fidelity">
-              <span class="clarify-label">Fidelity</span>
-              <div class="clarify-opts">
-                <button data-v="high-fidelity" class="opt active">High-fidelity</button>
-                <button data-v="wireframe, structure only" class="opt">Wireframe</button>
-              </div>
-            </div>
-            <div class="clarify-q" data-q="palette">
-              <span class="clarify-label">Palette</span>
-              <div class="clarify-opts">
-                <button data-v="use the design system palette as-is" class="opt active">System</button>
-                <button data-v="monochrome, one accent" class="opt">Mono + accent</button>
-                <button data-v="rich multi-color palette derived from the system" class="opt">Rich</button>
-              </div>
-            </div>
-            <div class="clarify-q" data-q="mood">
-              <span class="clarify-label">Mood</span>
-              <div class="clarify-opts">
-                <button data-v="editorial and calm" class="opt active">Editorial</button>
-                <button data-v="minimal and quiet" class="opt">Minimal</button>
-                <button data-v="playful and bold" class="opt">Playful</button>
-                <button data-v="corporate and precise" class="opt">Corporate</button>
-              </div>
-            </div>
-          </div>
+          <div id="clarify" class="hidden" hidden></div>
+          <div id="attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
           <textarea id="composer-input" rows="3" aria-label="Describe what you want to create"
-        placeholder="Describe what you want to create…"></textarea>
-          <div id="axes-bar" class="axes-bar" aria-label="Design axes">
+        placeholder="Describe what you want to create, or drop in a screenshot, logo or document…"></textarea>
+          <div id="axes-bar" class="axes-bar hidden" aria-label="Palette, type and tint">
             <label class="axis"><span>Palette</span>
               <select id="pick-palette"><option value="">direction default</option></select>
             </label>
@@ -103,6 +138,10 @@
           </div>
           <div id="composer-bar">
             <span id="context-chip" class="chip hidden"></span>
+            <button id="btn-attach" class="ghost" title="Attach images (reference screenshots, logos, photos) or documents (DOCX, PPTX, XLSX, TXT, MD, CSV)">Attach</button>
+            <input id="attach-input" type="file" multiple hidden
+              accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.html,.htm,.css,.xml,.yaml,.yml">
+            <button id="btn-style" class="ghost" aria-expanded="false" aria-controls="axes-bar" title="Palette, type pairing and tint">Style</button>
             <button id="btn-variants" class="ghost" title="Generate 3 different takes to compare" aria-pressed="false">3 takes</button>
             <span class="hint">Enter to send</span>
             <button id="btn-send" class="primary">Send</button>
@@ -128,8 +167,9 @@
           <button id="mode-view" class="tool active" title="Interact with the design">View</button>
           <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
           <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
+          <button id="mode-arrange" class="tool" title="Move, resize and align elements by hand">Arrange</button>
           <button id="btn-props" class="tool" title="Edit the page's fields without regenerating">Props</button>
-          <button id="btn-sliders" class="tool" title="Adjustment sliders">Sliders</button>
+          <button id="btn-sliders" class="tool" title="Sliders for this design">Tune</button>
         </div>
         <div id="device-switch" role="radiogroup" aria-label="Preview device" title="Preview width">
           <button id="device-desktop" class="tool active" aria-checked="true" title="Desktop (full width)">Desktop</button>
@@ -147,9 +187,8 @@
           <iframe id="canvas" sandbox="allow-scripts" title="Design canvas"></iframe>
         </div>
         <div id="empty-state">
-          <h2>Creations will appear here</h2>
-          <p>Describe what you want in the Assistant — a one-pager, a landing
-             page, an app mockup — and it appears here, checked before it lands.</p>
+          <h2 id="empty-title">Nothing on the canvas yet</h2>
+          <p id="empty-body">Describe what you want in the Assistant. The design streams in here as it is written, then gets checked before it settles.</p>
         </div>
       </div>
 
@@ -160,7 +199,25 @@
         </div>
         <div id="props-fields"></div>
       </div>
+      <div id="arrange-bar" class="popover hidden" role="toolbar" aria-label="Arrange">
+        <span id="arrange-target" class="arrange-target">Click an element to select it</span>
+        <div class="arrange-group" aria-label="Align in parent">
+          <button data-align="left" title="Align left">⇤</button>
+          <button data-align="hcenter" title="Centre horizontally">↔</button>
+          <button data-align="right" title="Align right">⇥</button>
+          <button data-align="top" title="Align top">⤒</button>
+          <button data-align="vcenter" title="Centre vertically">↕</button>
+          <button data-align="bottom" title="Align bottom">⤓</button>
+        </div>
+        <button id="arrange-reset" class="ghost" title="Put the element back where the design had it">Reset</button>
+        <button id="arrange-undo" class="ghost" title="Undo (Ctrl+Z)">Undo</button>
+        <span class="arrange-hint">Drag to move, handles to resize. Shift locks the axis, Alt turns off snapping, arrows nudge, Tab selects the parent.</span>
+      </div>
+
       <div id="sliders" class="popover hidden">
+        <div class="tune-head"><span>This design</span><span id="knob-source" class="props-note"></span></div>
+        <div id="knob-fields"></div>
+        <div class="tune-head"><span>Whole page</span></div>
         <label>Text size <input type="range" id="sl-font" min="70" max="140" value="100"><span id="sl-font-v">100%</span></label>
         <label>Color mood <input type="range" id="sl-hue" min="-60" max="60" value="0"><span id="sl-hue-v">0°</span></label>
         <label>Corner radius <input type="range" id="sl-radius" min="-1" max="40" value="-1"><span id="sl-radius-v">design</span></label>
@@ -181,8 +238,18 @@
 
   <!-- First-run setup: harness/runtime detection or manual API -->
   <div id="setup-overlay" class="hidden" role="dialog" aria-label="Studio setup">
+    <aside class="setup-side">
+      <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
+      <h2>An open design studio for any model.</h2>
+      <ol class="setup-steps">
+        <li class="on"><strong>Connect a model</strong><span>Any OpenAI-compatible endpoint, or an agent CLI you already use.</span></li>
+        <li><strong>Describe what you want</strong><span>Add screenshots, a logo or a brief. Short questions fill the gaps.</span></li>
+        <li><strong>Refine and export</strong><span>Chat, comment, edit, arrange. Then HTML, PDF, PowerPoint or a folder.</span></li>
+      </ol>
+      <p class="setup-foot">Keys stay on this machine. The browser never sees them.</p>
+    </aside>
     <div id="setup-card">
-      <div class="setup-brand">Drafthouse Studio</div>
+      <div class="setup-brand">Step 1 of 3</div>
       <h1>How should the studio reach a model?</h1>
       <p class="setup-sub">You can change this any time in Settings. Nothing here is tied to one vendor.</p>
 
@@ -255,10 +322,24 @@
   <dialog id="system-dialog">
     <h2>New design system</h2>
     <div class="tabs">
-      <button class="tab active" data-tab="describe">Describe it</button>
-      <button class="tab" data-tab="import">Import CSS</button>
+      <button class="tab active" data-tab="url">From a website</button>
+      <button class="tab" data-tab="repo">From a repo</button>
+      <button class="tab" data-tab="describe">Describe it</button>
+      <button class="tab" data-tab="import">Paste CSS</button>
     </div>
-    <div id="tab-describe">
+    <div id="tab-url">
+      <p class="dialog-hint">The studio opens the site in a headless browser and measures what it actually paints: page colour, text, the main button, fonts and corner radius.</p>
+      <input id="ds-url" type="url" placeholder="https://yourcompany.com" aria-label="Website URL">
+      <input id="ds-url-name" placeholder="System name (optional)" aria-label="System name">
+      <button id="ds-from-url" class="primary">Import from site</button>
+    </div>
+    <div id="tab-repo" class="hidden">
+      <p class="dialog-hint">A GitHub URL (a sub-folder link works too) or a folder on this machine. Tokens are read from CSS variables, SCSS, Tailwind config and token JSON, and component names from the source tree.</p>
+      <input id="ds-repo" placeholder="https://github.com/org/repo  or  ~/code/app" aria-label="Repository URL or folder">
+      <input id="ds-repo-name" placeholder="System name (optional)" aria-label="System name">
+      <button id="ds-from-repo" class="primary">Import from repo</button>
+    </div>
+    <div id="tab-describe" class="hidden">
       <input id="ds-name" placeholder="System name (e.g. Acme Brand)" aria-label="System name">
       <textarea id="ds-desc" rows="4" placeholder="Describe the brand: personality, colors, typography, vibe…" aria-label="Brand description"></textarea>
       <button id="ds-generate" class="primary">Generate with model</button>
@@ -268,14 +349,17 @@
       <textarea id="ds-css" rows="6" placeholder="Paste CSS here (from your site, a style guide, a component library…)" aria-label="CSS to import"></textarea>
       <button id="ds-import" class="primary">Import &amp; extract tokens</button>
     </div>
+    <div id="ds-status" class="ds-status" role="status" aria-live="polite"></div>
     <div class="dialog-actions">
       <button id="system-close" class="ghost">Close</button>
     </div>
   </dialog>
 
 <script src="/app.js"></script>
+<script src="/attach.js"></script>
 <script src="/panels.js"></script>
 <script src="/setup.js"></script>
 <script src="/settings.js"></script>
+<script src="/home.js"></script>
 </body>
 </html>

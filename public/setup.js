@@ -10,6 +10,13 @@ function showStep(id) {
   for (const s of ['setup-mode', 'setup-detect', 'setup-api', 'setup-done']) {
     $(s).classList.toggle('hidden', s !== id);
   }
+  // The side rail tracks where the user is: connecting, then ready to describe.
+  const done = id === 'setup-done';
+  document.querySelectorAll('.setup-steps li').forEach((li, i) => {
+    li.classList.toggle('on', done ? i === 1 : i === 0);
+    li.classList.toggle('done', done && i === 0);
+  });
+  $('setup-card').querySelector('.setup-brand').textContent = done ? 'Connected' : 'Step 1 of 3';
 }
 
 function openSetup() {
@@ -220,6 +227,6 @@ function finishSetup() {
 $('setup-start').addEventListener('click', () => {
   closeSetup();
   updateBadge();
-  addMsg('system-note', 'Connected. Describe what you want to design.');
-  $('clarify').classList.remove('hidden');
+  if (document.documentElement.dataset.view === 'home') $('home-input').focus();
+  else addMsg('system-note', 'Connected. Describe what you want to design.');
 });
