@@ -228,7 +228,7 @@ async function runGenStream(path, body, note) {
   try {
     await streamSSE(path, body, (evt) => {
       if (evt.type === 'delta') {
-        acc = evt.text;
+        acc = evt.append ? acc + evt.text : evt.text;
         renderSteps(note, genSteps('designing'));
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
@@ -483,7 +483,7 @@ async function refine(payload, userText) {
   try {
     await streamSSE('/api/refine', { projectId: state.project.id, ...payload, overrides: state.overrides, baseHtml: state.project.artifact.html, adapter: state.config && state.config.driver || undefined }, (evt) => {
       if (evt.type === 'delta') {
-        acc = evt.text;
+        acc = evt.append ? acc + evt.text : evt.text;
         const now = Date.now();
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {

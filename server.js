@@ -76,13 +76,15 @@ function modelCfg() {
   return provider;
 }
 
-/* Delta event helper: accumulate the full text server-side, send snapshots. */
+/* Delta event helper. Events carry only the new text plus append:true: a long
+ * generation used to resend the whole document on every token, which cost tens
+ * of megabytes for one page. */
 function deltaHandler(res) {
   let acc = '';
   return {
     onDelta: (piece) => {
       acc += piece;
-      sse(res, { type: 'delta', text: acc });
+      sse(res, { type: 'delta', text: piece, append: true });
     },
     text: () => acc,
   };
