@@ -93,6 +93,11 @@
             <label class="axis"><span>Type</span>
               <select id="pick-typography"><option value="">direction default</option></select>
             </label>
+            <label class="axis tint"><span>Tint</span>
+              <input type="range" id="tint-hue" min="-180" max="180" step="5" value="0" aria-label="Hue shift">
+              <input type="range" id="tint-chroma" min="-30" max="40" step="5" value="0" aria-label="Chroma shift">
+              <span id="tint-swatch" class="tint-swatch" aria-hidden="true"></span>
+            </label>
             <span id="axis-license" class="axis-license"></span>
           </div>
           <div id="composer-bar">

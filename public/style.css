@@ -311,6 +311,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .axes-bar select { font-family: var(--font-body); font-size: 12.5px; text-transform: none; letter-spacing: 0; color: var(--on-surface); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; max-width: 210px; }
 .axes-bar select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .axis-license { font-family: var(--font-mono); font-size: 10.5px; color: var(--on-surface-var); opacity: .75; margin-left: auto; }
+.axes-bar .tint { gap: 8px; }
+.axes-bar input[type="range"] { width: 74px; accent-color: var(--accent); }
+.tint-swatch { width: 26px; height: 16px; border-radius: 4px; border: 1px solid var(--border); display: inline-block; background: var(--bg); }
 #composer-bar .hint { font-family: var(--font-mono); font-size: 12px; color: var(--on-surface-var); }
 #composer-bar button { margin-left: auto; }
 .chip {

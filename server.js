@@ -92,6 +92,17 @@ let adapterCache = null;
 let adapterCacheAt = 0;
 
 const routes = [
+  ['GET /api/palettes/:id/preview', async (req, res, params) => {
+    const palette = palettes.byId(params.id);
+    if (!palette) return send(res, 404, { error: 'unknown palette' });
+    const q = new URL(req.url, 'http://x').searchParams;
+    const oklch = require('./lib/oklch');
+    const tokens = oklch.retintNeutrals(palette.tokens, {
+      dh: Number(q.get('hue')) || 0,
+      dc: Number(q.get('chroma')) || 0,
+    });
+    send(res, 200, { id: palette.id, tokens });
+  }],
   ['GET /api/axes', async (req, res) => send(res, 200, {
     palettes: palettes.list(),
     typography: typography.list(),
@@ -407,6 +418,7 @@ const routes = [
     const body = await readBody(req);
     if (body.palette !== undefined) project.palette = body.palette || null;
     if (body.typography !== undefined) project.typography = body.typography || null;
+    if (body.tint !== undefined) project.tint = body.tint && (body.tint.hue || body.tint.chroma) ? { hue: Number(body.tint.hue) || 0, chroma: Number(body.tint.chroma) || 0 } : null;
     store.saveProject(project);
     send(res, 200, { ok: true, palette: project.palette || null, typography: project.typography || null });
   }],
@@ -636,6 +648,7 @@ async function handleRefine(req, res) {
       const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '', {
         paletteId: body.palette || project.palette || null,
         typographyId: body.typography || project.typography || null,
+        tint: project.tint || null,
       });
       const { html, suggestions } = extractSuggestions(gated);
       const ab = landArtifact(project, html, mergeOverrides(project.artifact.overrides, body.overrides));
@@ -757,6 +770,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = 
     directionId,
     paletteId: opts.paletteId,
     typographyId: opts.typographyId,
+    tint: opts.tint || null,
   });
   let report = await gate.run(html, system);
   let rounds = 1;
@@ -977,6 +991,7 @@ async function handleGenerate(req, res) {
     await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter, {
       paletteId: body.palette || body.paletteId || proj.palette || null,
       typographyId: body.typography || body.typographyId || proj.typography || null,
+      tint: body.tint || proj.tint || null,
     });
   } finally { releaseProject(proj.id); }
 }
@@ -1006,9 +1021,10 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       if (!project.type) project.type = (types.inferFromBrief(brief) || {}).id || null;
       const paletteId = axes.paletteId || project.palette || null;
       const typographyId = axes.typographyId || project.typography || null;
+      const tint = axes.tint || project.tint || null;
       if (paletteId) project.palette = paletteId;
       if (typographyId) project.typography = typographyId;
-      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type, { paletteId, typographyId });
+      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type, { paletteId, typographyId, tint });
       const { full, html: html0 } = await turnForHtml(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
       const form = extractForm(full);
       if (form) {
@@ -1035,7 +1051,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       }
       project.pendingForm = null;
       const dirUsed = directionId || project.direction;
-      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief, { paletteId, typographyId });
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief, { paletteId, typographyId, tint });
       const { html, suggestions } = extractSuggestions(gated);
       const isCurrent = i === variantCount - 1;
       // Land into the active artboard, then snapshot.

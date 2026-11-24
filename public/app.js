@@ -57,6 +57,7 @@ const state = {
   project: null,
   palette: null,
   typography: null,
+  tint: null,
   systems: [],
   config: null,
   mode: 'view',        // canvas interaction mode
@@ -274,7 +275,7 @@ async function generate(brief) {
   const fullBrief = Object.keys(choices).length
     ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
     : brief;
-  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined, palette: state.palette || undefined, typography: state.typography || undefined }, note);
+  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined, palette: state.palette || undefined, typography: state.typography || undefined, tint: state.tint && (state.tint.hue || state.tint.chroma) ? state.tint : undefined }, note);
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
@@ -691,6 +692,43 @@ async function initAxes() {
   };
   pal.addEventListener('change', save);
   typ.addEventListener('change', save);
+
+  // Live tint: the server retints in OKLCH and re-checks AA, so the swatch is
+  // always a colour the gate would accept.
+  const hue = $('tint-hue');
+  const chroma = $('tint-chroma');
+  const swatch = $('tint-swatch');
+  let tintTimer = null;
+  const applyTint = async () => {
+    const t = { hue: Number(hue.value) || 0, chroma: (Number(chroma.value) || 0) / 1000 };
+    state.tint = t.hue || t.chroma ? t : null;
+    localStorage.setItem('dh-tint', JSON.stringify(t));
+    const want = pal.value;
+    if (!want) { swatch.style.background = 'var(--bg)'; return; }
+    try {
+      const r = await fetch('/api/palettes/' + encodeURIComponent(want) + '/preview?hue=' + t.hue + '&chroma=' + t.chroma);
+      const d = await r.json();
+      swatch.style.background = d.tokens.background;
+      swatch.title = 'page ' + d.tokens.background + ' · surface ' + d.tokens.surface + ' · text ' + d.tokens.text;
+    } catch {}
+    if (state.project) applyAxesToProject();
+  };
+  const onTint = () => {
+    if (swatch) swatch.style.background = 'var(--bg)';
+    clearTimeout(tintTimer);
+    tintTimer = setTimeout(applyTint, 180);
+  };
+  hue.addEventListener('input', onTint);
+  chroma.addEventListener('input', onTint);
+  try {
+    const savedTint = JSON.parse(localStorage.getItem('dh-tint') || 'null');
+    if (savedTint) {
+      hue.value = savedTint.hue || 0;
+      chroma.value = Math.round((savedTint.chroma || 0) * 1000);
+      state.tint = savedTint.hue || savedTint.chroma ? savedTint : null;
+    }
+  } catch {}
+  applyTint();
 }
 
 /** Persist the chosen axes on the project so refinements keep them. */
@@ -700,7 +738,7 @@ async function applyAxesToProject() {
     await fetch('/api/projects/' + state.project.id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ palette: state.palette, typography: state.typography }),
+      body: JSON.stringify({ palette: state.palette, typography: state.typography, tint: state.tint }),
     });
   } catch {}
 }

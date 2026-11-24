@@ -30,10 +30,20 @@ if (!systems.length) check('system', 'default', ((designsystem.DEFAULT_SYSTEM ||
 for (const s of systems) check('system', s.id, (s.tokens || {}).colors || {});
 // Palettes are an independent axis: each must stand on its own for AA.
 for (const p of palettes.list()) {
+  const t = p.tokens;
   check('palette', p.id, {
-    text: p.tokens.text, muted: p.tokens.muted, background: p.tokens.bg,
-    surface: p.tokens.surface, accentText: p.tokens.accentText, accent: p.tokens.accent,
+    text: t.text, muted: t.textMuted, background: t.background,
+    surface: t.surface, accentText: t.onPrimary, accent: t.primary,
   });
+  // Surfaces that hold text, and the action pair, must stand on their own.
+  for (const [fg, bg] of [['text', 'surfaceRaised'], ['textMuted', 'surfaceRaised'], ['text', 'surfaceSunken'], ['textMuted', 'surfaceSunken'], ['onPrimary', 'primary'], ['onAccent', 'accent']]) {
+    const r = gate.contrast(t[fg], t[bg]);
+    if (r != null && r < 4.5) { bad++; console.log(`FAIL palette/${p.id} ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${r.toFixed(2)}`); }
+  }
+  // A focus ring that equals the button is not a ring.
+  if (t.focusRing === t.primary && gate.contrast(t.focusRing, t.background) < 4) {
+    bad++; console.log(`FAIL palette/${p.id} focusRing duplicates primary (${t.focusRing})`);
+  }
 }
 console.log(bad ? `${bad} failing pair(s)` : 'All tokens pass AA');
 process.exit(bad ? 1 : 0);
