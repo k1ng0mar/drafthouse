@@ -1,171 +1,246 @@
 'use strict';
-/* First-run setup: pick a detected harness/runtime or connect an API manually.
-   Everything lands in the same generic provider config — no vendor lock-in. */
+/* First-run setup. Two doors:
+ *   1. An agent harness found on this machine (the main path): the studio hands
+ *      each brief to that CLI, which works with its own login and tools.
+ *   2. Bring your own key: any OpenAI-compatible endpoint.
+ * A harness that also exposes a model endpoint (Hermes router, Pantheon
+ * gateway) is used for the quick passes too: gate fixes and design review. */
 
-/* global $, api, state, updateBadge, addMsg */
+/* global $, api, state, updateBadge, addMsg, esc */
 
-const setup = { mode: null, models: [], chosen: null };
+const setup = { models: [], data: null, adapters: [], pick: null };
 
+const STEPS = ['setup-mode', 'setup-harness', 'setup-api', 'setup-done'];
 function showStep(id) {
-  for (const s of ['setup-mode', 'setup-detect', 'setup-api', 'setup-done']) {
-    $(s).classList.toggle('hidden', s !== id);
-  }
-  // The side rail tracks where the user is: connecting, then ready to describe.
+  for (const s of STEPS) $(s).classList.toggle('hidden', s !== id);
   const done = id === 'setup-done';
   document.querySelectorAll('.setup-steps li').forEach((li, i) => {
     li.classList.toggle('on', done ? i === 1 : i === 0);
     li.classList.toggle('done', done && i === 0);
   });
-  $('setup-card').querySelector('.setup-brand').textContent = done ? 'Connected' : 'Step 1 of 3';
+  $('setup-card').querySelector('.setup-brand').textContent = done ? 'Connected' : id === 'setup-mode' ? 'Step 1 of 3' : 'Step 1 of 3 · ' + (id === 'setup-harness' ? 'Harness' : 'Your own key');
 }
 
 function openSetup() {
   $('setup-overlay').classList.remove('hidden');
   showStep('setup-mode');
 }
+function closeSetup() { $('setup-overlay').classList.add('hidden'); }
 
-function closeSetup() {
-  $('setup-overlay').classList.add('hidden');
-}
-
-/* ---------- mode select ---------- */
 document.querySelectorAll('.setup-choice').forEach((btn) => {
   btn.addEventListener('click', () => {
-    setup.mode = btn.dataset.mode;
-    if (setup.mode === 'detect') { showStep('setup-detect'); scan(); }
-    else showStep('setup-api');
+    if (btn.dataset.mode === 'harness') { showStep('setup-harness'); scanHarnesses(); }
+    else { showStep('setup-api'); renderByok(); }
   });
 });
 
-/* ---------- detection ---------- */
-async function scan() {
-  const list = $('detect-endpoints');
-  const hWrap = $('detect-harness-wrap');
-  const hList = $('detect-harnesses');
-  list.innerHTML = '<div class="detect-scanning">Probing local endpoints & installed harnesses…</div>';
-  hWrap.classList.add('hidden');
-  hList.innerHTML = '';
-  let data = {};
+/* ---------- harness path ---------- */
+
+// A harness and the endpoint it serves, when it has one.
+const HARNESS_ENDPOINT = { hermes: 'hermes', pantheon: 'pantheon-gateway' };
+// Leftovers from updates and renamed binaries are not harnesses.
+const JUNK = /^\.|\.(old|broken|bak|update)|update-[A-Za-z0-9]+$/i;
+
+async function scanHarnesses() {
+  const list = $('harness-list');
+  list.innerHTML = '<div class="detect-scanning">Looking for installed harnesses…</div>';
+  $('harness-detail').classList.add('hidden');
+  $('harness-use').disabled = true;
+  setup.pick = null;
   try {
-    data = await api('/api/setup/detect');
+    const [data, ad] = await Promise.all([api('/api/setup/detect'), api('/api/adapters').catch(() => ({ adapters: [] }))]);
+    setup.data = data;
+    setup.adapters = ad.adapters || [];
   } catch (e) {
-    list.innerHTML = '<div class="detect-scan-fail">Scan failed: ' + esc(e.message) + '</div>';
+    list.innerHTML = '';
+    const p = document.createElement('div');
+    p.className = 'detect-scan-fail';
+    p.textContent = 'Scan failed: ' + e.message;
+    list.appendChild(p);
     return;
   }
+  const harnesses = (setup.data.harnesses || []).filter((h) => !JUNK.test(h.id));
+  const adapterOf = (id) => setup.adapters.find((a) => a.id === id);
+  const endpointOf = (id) => (setup.data.endpoints || []).find((e) => e.id === HARNESS_ENDPOINT[id]);
+  // Runnable harnesses first, then ones with an endpoint, then MCP-only.
+  const rank = (h) => (adapterOf(h.id) && adapterOf(h.id).available ? 0 : endpointOf(h.id) ? 1 : 2);
+  const known = harnesses.filter((h) => h.known).sort((a, b) => rank(a) - rank(b));
+  const other = harnesses.filter((h) => !h.known);
 
-  /* model endpoints */
-  const endpoints = data.endpoints || [];
   list.innerHTML = '';
-  if (!endpoints.length) {
-    list.innerHTML = '<div class="detect-none">No model endpoints found on the usual ports.</div>';
+  if (!known.length) {
+    const p = document.createElement('div');
+    p.className = 'detect-none';
+    p.textContent = 'No agent harness found. Install one (Hermes, Pantheon, Claude Code, Codex, OpenCode) or bring your own key.';
+    list.appendChild(p);
   }
-  for (const c of endpoints) {
-    const card = document.createElement('div');
-    card.className = 'detect-card ' + c.status;
-    const head = document.createElement('div');
-    head.className = 'detect-head';
-    const name = document.createElement('strong');
-    name.textContent = c.name;
-    const stat = document.createElement('span');
-    stat.className = 'detect-status';
-    stat.textContent = c.status === 'ok' ? `${c.models.length} model${c.models.length === 1 ? '' : 's'}` : 'needs API key';
-    head.append(name, stat);
-    const url = document.createElement('div');
-    url.className = 'detect-url';
-    url.textContent = c.baseUrl + (c.via ? ` · via ${c.via}` : '');
-    card.append(head, url);
-    if (c.status === 'ok') {
-      const use = document.createElement('button');
-      use.className = 'primary detect-use';
-      use.textContent = 'Use as model source';
-      use.addEventListener('click', () => acceptDetected(c));
-      card.appendChild(use);
-    } else {
-      const keyIn = document.createElement('input');
-      keyIn.type = 'password';
-      keyIn.placeholder = 'API key';
-      keyIn.className = 'detect-key';
-      const go = document.createElement('button');
-      go.className = 'primary detect-use';
-      go.textContent = 'Connect';
-      go.addEventListener('click', () => acceptDetected(c, keyIn.value.trim()));
-      card.append(keyIn, go);
-    }
+  for (const h of known) {
+    const a = adapterOf(h.id);
+    const ep = endpointOf(h.id);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'harness-card';
+    card.setAttribute('role', 'radio');
+    card.setAttribute('aria-checked', 'false');
+    const caps = [];
+    if (a && a.available) caps.push('<span class="badge ok">runs briefs</span>');
+    if (ep) caps.push(`<span class="badge ${ep.status === 'ok' ? 'ok' : 'partial'}">${ep.status === 'ok' ? 'model endpoint' : 'endpoint needs key'}</span>`);
+    caps.push('<span class="badge">can drive the studio</span>');
+    if (h.warning) caps.push('<span class="badge warn">plan terms</span>');
+    card.innerHTML = `<span class="harness-mark" aria-hidden="true"></span><span class="harness-body"><strong></strong><span class="harness-ver"></span><span class="harness-caps">${caps.join('')}</span></span>`;
+    card.querySelector('.harness-mark').textContent = h.name.slice(0, 1).toUpperCase();
+    card.querySelector('strong').textContent = h.name;
+    card.querySelector('.harness-ver').textContent = a && a.version ? a.version : h.evidence || '';
+    card.addEventListener('click', () => pickHarness(h, a, ep, card));
     list.appendChild(card);
   }
-
-  /* installed harnesses */
-  const harnesses = data.harnesses || [];
-  if (harnesses.length) {
-    hWrap.classList.remove('hidden');
-    for (const h of harnesses) {
-      const card = document.createElement('details');
-      card.className = 'harness-card';
-      const sum = document.createElement('summary');
-      const nm = document.createElement('strong');
-      nm.textContent = h.name;
-      const badges = document.createElement('span');
-      badges.className = 'harness-badges';
-      badges.innerHTML = `<span class="badge">drives editor via MCP</span>`
-        + (h.known ? '' : ` <span class="badge partial" title="${esc(h.evidence)}">discovered</span>`)
-        + (h.warning ? ` <span class="badge warn" title="${esc(h.warning)}">⚠ plan terms</span>` : '');
-      sum.append(nm, badges);
-      const note = document.createElement('div');
-      note.className = 'harness-note';
-      note.textContent = h.note + ' Runs use your own login inside that CLI — that harness\u2019s terms apply.';
-      if (h.warning) {
-        const warn = document.createElement('div');
-        warn.className = 'harness-warning';
-        warn.textContent = '⚠ ' + h.warning;
-        sum.append(warn);
-      }
-      const wire = document.createElement('pre');
-      wire.className = 'harness-wire';
-      wire.textContent = h.wire;
-      const copy = document.createElement('button');
-      copy.className = 'ghost harness-copy';
-      copy.textContent = 'Copy wiring';
-      copy.addEventListener('click', () => { navigator.clipboard.writeText(h.wire); copy.textContent = 'Copied'; });
-      const drive = document.createElement('button');
-      drive.className = 'primary harness-copy';
-      drive.textContent = 'Studio drives this harness';
-      drive.title = 'Generation runs through this CLI — the studio spawns it per brief';
-      drive.addEventListener('click', async () => {
-        try {
-          state.config = await api('/api/config', { driver: h.id });
-          drive.textContent = '✓ Drives generation';
-          updateBadge();
-        } catch (e) { addMsg('error', 'Driver: ' + e.message); }
-      });
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:8px;align-items:center';
-      row.append(drive, copy);
-      card.append(sum, note, wire, row);
-      hList.appendChild(card);
-    }
+  const otherBox = $('harness-other');
+  const otherList = $('harness-other-list');
+  otherList.textContent = '';
+  otherBox.classList.toggle('hidden', !other.length);
+  for (const h of other) {
+    const row = document.createElement('div');
+    row.className = 'harness-other-row';
+    row.innerHTML = '<strong></strong><span></span>';
+    row.querySelector('strong').textContent = h.name;
+    row.querySelector('span').textContent = h.evidence;
+    otherList.appendChild(row);
   }
+  // One obvious harness: preselect it.
+  const first = list.querySelector('.harness-card');
+  if (first && known.length && rank(known[0]) === 0) first.click();
 }
 
-async function acceptDetected(c, apiKey) {
+function pickHarness(h, a, ep, card) {
+  setup.pick = { h, a, ep };
+  document.querySelectorAll('.harness-card').forEach((c) => {
+    c.classList.toggle('on', c === card);
+    c.setAttribute('aria-checked', String(c === card));
+  });
+  const d = $('harness-detail');
+  d.classList.remove('hidden');
+  d.textContent = '';
+  const runs = a && a.available;
+  const p = document.createElement('p');
+  p.className = 'harness-explain';
+  p.textContent = runs
+    ? `Each brief goes to ${h.name} (${a.bin || h.id}) with its own login. ${h.note || ''}`.trim()
+    : ep ? `${h.name} is connected through its model endpoint at ${ep.baseUrl}.` : `The studio can't run ${h.name} itself yet. ${h.name} can still drive the studio over MCP with the wiring below.`;
+  d.appendChild(p);
+  if (h.warning) {
+    const w = document.createElement('p');
+    w.className = 'harness-warning';
+    w.textContent = h.warning;
+    d.appendChild(w);
+  }
+  if (ep) {
+    const row = document.createElement('label');
+    row.className = 'harness-endpoint';
+    if (ep.status === 'ok') {
+      row.innerHTML = '<input type="checkbox" id="harness-use-endpoint" checked> <span></span>';
+      row.querySelector('span').textContent = `Also use ${ep.name} (${ep.models.length} model${ep.models.length === 1 ? '' : 's'}) for the quick passes: fix rounds and design review.`;
+    } else {
+      row.innerHTML = '<span></span><input type="password" id="harness-endpoint-key" placeholder="Gateway key" autocomplete="off">';
+      row.querySelector('span').textContent = `${ep.name} at ${ep.baseUrl} needs a key for the quick passes. Optional.`;
+    }
+    d.appendChild(row);
+  }
+  const mcp = document.createElement('details');
+  mcp.className = 'harness-mcp';
+  mcp.innerHTML = '<summary>Or let the harness drive the studio (MCP)</summary><pre></pre><button type="button" class="ghost">Copy</button>';
+  mcp.querySelector('pre').textContent = h.wire || '';
+  mcp.querySelector('button').onclick = (e) => { navigator.clipboard.writeText(h.wire || ''); e.target.textContent = 'Copied'; };
+  d.appendChild(mcp);
+  $('harness-use').disabled = !(runs || ep);
+  $('harness-use').textContent = runs ? `Use ${h.name}` : ep ? `Connect ${h.name}` : 'Use this harness';
+}
+
+$('harness-use').addEventListener('click', async () => {
+  const pick = setup.pick;
+  if (!pick) return;
+  const { h, a, ep } = pick;
+  const btn = $('harness-use');
+  btn.disabled = true;
   try {
-    state.config = await api('/api/setup/accept', {
-      id: c.id, baseUrl: c.baseUrl, name: c.name,
-      apiKey: apiKey || undefined, model: (c.models && c.models[0]) || undefined,
-    });
-    setup.chosen = c;
-    finishSetup();
+    let note = '';
+    const useEp = ep && (ep.status === 'ok' ? ($('harness-use-endpoint') || {}).checked : ($('harness-endpoint-key') || {}).value);
+    if (useEp) {
+      state.config = await api('/api/setup/accept', {
+        id: ep.id, baseUrl: ep.baseUrl, name: ep.name,
+        apiKey: ep.status === 'ok' ? undefined : $('harness-endpoint-key').value.trim(),
+        model: (ep.models && ep.models[0]) || undefined,
+      });
+    }
+    if (a && a.available) {
+      state.config = await api('/api/config', { driver: h.id });
+      note = useEp ? `Briefs go to ${h.name}. Fix rounds and the design review use ${ep.name}.` : `Briefs go to ${h.name}. Without a model endpoint, fix rounds and the design review are skipped; add a key in Settings to turn them on.`;
+    } else {
+      state.config = await api('/api/config', { driver: null });
+      note = `Everything runs through ${ep.name}.`;
+    }
+    finishSetup(h.name, note);
   } catch (e) {
     addMsg('error', 'Setup: ' + e.message);
+    btn.disabled = false;
+  }
+});
+$('harness-rescan').addEventListener('click', scanHarnesses);
+$('harness-back').addEventListener('click', () => showStep('setup-mode'));
+
+/* ---------- bring your own key ---------- */
+
+const PRESETS = [
+  ['OpenRouter', 'https://openrouter.ai/api/v1'],
+  ['OpenAI', 'https://api.openai.com/v1'],
+  ['Ollama', 'http://127.0.0.1:11434/v1'],
+  ['LM Studio', 'http://127.0.0.1:1234/v1'],
+];
+
+async function renderByok() {
+  const box = $('byok-presets');
+  box.textContent = '';
+  for (const [name, url] of PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'preset';
+    b.textContent = name;
+    b.onclick = () => { $('su-base').value = url; $('su-key').focus(); };
+    box.appendChild(b);
+  }
+  // Endpoints already reachable with a key from the environment: one click.
+  const det = $('byok-detected');
+  det.textContent = '';
+  let data = setup.data;
+  if (!data) { try { data = setup.data = await api('/api/setup/detect'); } catch { data = { endpoints: [] }; } }
+  const ready = (data.endpoints || []).filter((e) => e.status === 'ok' && !Object.values(HARNESS_ENDPOINT).includes(e.id));
+  det.classList.toggle('hidden', !ready.length);
+  if (ready.length) {
+    const h = document.createElement('div');
+    h.className = 'setup-step-title';
+    h.textContent = 'Ready with a key from your environment';
+    det.appendChild(h);
+  }
+  for (const c of ready) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'detected-endpoint';
+    b.innerHTML = '<strong></strong><span></span>';
+    b.querySelector('strong').textContent = c.name;
+    b.querySelector('span').textContent = `${c.models.length} models · ${c.baseUrl}`;
+    b.onclick = async () => {
+      try {
+        state.config = await api('/api/setup/accept', { id: c.id, baseUrl: c.baseUrl, name: c.name, model: c.models[0] });
+        state.config = await api('/api/config', { driver: null });
+        finishSetup(c.name, 'Your own key, from the environment. Change the model in Settings.');
+      } catch (e) { addMsg('error', 'Setup: ' + e.message); }
+    };
+    det.appendChild(b);
   }
 }
 
-$('detect-rescan').addEventListener('click', scan);
-$('detect-back').addEventListener('click', () => showStep('setup-mode'));
-
-/* ---------- manual API ---------- */
 $('su-fetch').addEventListener('click', async () => {
   const baseUrl = $('su-base').value.trim();
-  if (!baseUrl) return;
+  if (!baseUrl) return $('su-base').focus();
   const btn = $('su-fetch');
   btn.disabled = true;
   btn.textContent = 'Fetching…';
@@ -174,22 +249,13 @@ $('su-fetch').addEventListener('click', async () => {
     setup.models = r.models || [];
     const sel = $('su-model');
     sel.innerHTML = '';
-    for (const m of setup.models) {
-      const o = document.createElement('option');
-      o.value = m; o.textContent = m;
-      sel.appendChild(o);
-    }
+    for (const m of setup.models) { const o = document.createElement('option'); o.value = m; o.textContent = m; sel.appendChild(o); }
     const rev = $('su-review');
     while (rev.options.length > 2) rev.remove(2);
-    for (const m of setup.models) {
-      const o = document.createElement('option');
-      o.value = m; o.textContent = m;
-      rev.appendChild(o);
-    }
+    for (const m of setup.models) { const o = document.createElement('option'); o.value = m; o.textContent = m; rev.appendChild(o); }
     $('su-models').classList.remove('hidden');
     $('api-connect').disabled = !setup.models.length;
-    if (!setup.models.length) btn.textContent = 'No models found';
-    else btn.textContent = '✓ ' + setup.models.length + ' models';
+    btn.textContent = setup.models.length ? `${setup.models.length} models` : 'No models found';
   } catch (e) {
     btn.textContent = 'Fetch models';
     addMsg('error', 'Fetch failed: ' + e.message);
@@ -209,8 +275,9 @@ $('api-connect').addEventListener('click', async () => {
       providers: [{ id: 'api', name, baseUrl, apiKey: $('su-key').value.trim(), model }],
       active: 'api',
       reviewModel: review === '__main__' ? model : (review || null),
+      driver: null,
     });
-    finishSetup();
+    finishSetup(name + ' · ' + model, 'Your own key. Change models in Settings.');
   } catch (e) {
     addMsg('error', 'Connect failed: ' + e.message);
   }
@@ -218,10 +285,11 @@ $('api-connect').addEventListener('click', async () => {
 $('api-back').addEventListener('click', () => showStep('setup-mode'));
 
 /* ---------- done ---------- */
-function finishSetup() {
-  const p = (state.config.providers || []).find((x) => x.id === state.config.active) || {};
-  $('done-model').textContent = `${p.name || 'provider'} · ${p.model || ''}`;
+function finishSetup(label, note) {
+  $('done-model').textContent = label;
+  $('done-note').textContent = note || '';
   showStep('setup-done');
+  updateBadge();
 }
 
 $('setup-start').addEventListener('click', () => {

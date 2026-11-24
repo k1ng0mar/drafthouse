@@ -80,21 +80,30 @@ const runtimeReady = fetch('/canvas.js')
 
 /* ---------- chat ---------- */
 /* Progress checklist — Claude Design shows its plan; so do we. */
+/* Progress card: the plan for this turn as a checklist that ticks itself off. */
 function renderSteps(note, steps) {
   note.innerHTML = '';
-  const wrap = document.createElement('span');
-  wrap.className = 'steps';
-  for (const [label, state] of steps) {
-    const s = document.createElement('span');
-    s.className = 'step ' + state;
-    s.textContent = (state === 'done' ? '✓ ' : state === 'active' ? '› ' : '') + label;
-    wrap.appendChild(s);
+  note.classList.add('progress');
+  const done = steps.filter(([, st]) => st === 'done').length;
+  const head = document.createElement('div');
+  head.className = 'progress-head';
+  head.innerHTML = '<span class="spin" aria-hidden="true"></span>';
+  head.appendChild(document.createTextNode(`Progress ${done}/${steps.length}`));
+  note.appendChild(head);
+  const list = document.createElement('ul');
+  list.className = 'steps';
+  for (const [label, st] of steps) {
+    const li = document.createElement('li');
+    li.className = 'step ' + st;
+    li.innerHTML = '<i aria-hidden="true"></i>';
+    li.appendChild(document.createTextNode(label));
+    list.appendChild(li);
   }
-  note.appendChild(wrap);
+  note.appendChild(list);
 }
 function genSteps(phase) {
   // phase: 'listening' | 'designing' | 'gate' | 'fixing' | 'critic'
-  const order = ['Interview', 'Design', 'Gate', 'Critique', 'Canvas'];
+  const order = ['Read the brief', 'Write the design', 'Check contrast, overflow and copy', 'Design review', 'Put it on the canvas'];
   const idx = { listening: 0, designing: 1, gate: 2, fixing: 2, critic: 3 }[phase];
   return order.map((label, i) => [label, i < idx ? 'done' : i === idx ? 'active' : 'todo']);
 }
@@ -211,11 +220,11 @@ function setView(view) {
   $('mode-canvas').classList.toggle('active', view === 'canvas');
   $('mode-code').classList.toggle('active', view === 'code');
   $('mode-canvas').setAttribute('aria-selected', view === 'canvas');
-  $('mode-code').setAttribute('aria-selected', view === 'code');
+  $('mode-code').setAttribute('aria-pressed', String(view === 'code'));
   updateStageVisibility();
 }
 $('mode-canvas').onclick = () => setView('canvas');
-$('mode-code').onclick = () => setView('code');
+$('mode-code').onclick = () => setView(state.view === 'code' ? 'canvas' : 'code');
 
 /* ---------- clarify chips ---------- */
 function clarifyChoices() {
@@ -294,9 +303,10 @@ async function runGenStream(path, body, note) {
         } else {
           addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}.${criticLine(evt.critic)} Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
         }
+        reportActivity(evt.gate, evt.critic);
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
         if (typeof loadHistory === 'function') loadHistory();
-        $('clarify').classList.add('hidden');
+        updateVersionBadge();
       } else if (evt.type === 'error') {
         throw new Error(evt.message);
       }
@@ -324,6 +334,31 @@ async function generate(brief) {
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
+/* Collapsible activity row in the chat: what the checks found, one line closed. */
+function addActivity(label, lines, cls) {
+  if (!lines || !lines.length) return;
+  const d = document.createElement('details');
+  d.className = 'msg activity ' + (cls || '');
+  const sum = document.createElement('summary');
+  sum.textContent = label;
+  d.appendChild(sum);
+  const ul = document.createElement('ul');
+  for (const l of lines.slice(0, 12)) { const li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }
+  d.appendChild(ul);
+  $('chat-log').appendChild(d);
+  $('chat-log').scrollTop = $('chat-log').scrollHeight;
+}
+function reportActivity(gate, critic) {
+  if (gate && gate.findings) {
+    const p0 = gate.findings.filter((f) => f.severity === 'P0').length;
+    const label = gate.findings.length ? `Checks · ${p0 ? p0 + ' must-fix, ' : ''}${gate.findings.length - p0} note${gate.findings.length - p0 === 1 ? '' : 's'}${gate.rounds > 1 ? ' · fixed in ' + (gate.rounds - 1) + ' round' + (gate.rounds > 2 ? 's' : '') : ''}` : 'Checks · clean';
+    addActivity(label, gate.findings.length ? gate.findings.map((f) => `${f.severity} ${f.rule}: ${f.message}`) : ['Contrast, overflow, clipping, placeholder copy and template tells all passed.'], p0 ? 'fail' : '');
+  }
+  if (critic && critic.verdict && critic.verdict !== 'skip') {
+    addActivity(`Review · ${critic.verdict === 'ship' ? 'ready' : critic.applied ? 'polished once' : 'flagged'}`, [critic.summary, ...(critic.issues || []).map((i) => `${i.severity} ${i.issue}${i.fix ? ' → ' + i.fix : ''}`)].filter(Boolean));
+  }
+}
+
 function criticLine(c) {
   if (!c || c.verdict === 'skip') return '';
   if (c.verdict === 'ship') return ` Self-review: shipped — “${c.summary}”`;
@@ -526,7 +561,7 @@ async function refine(payload, userText) {
   const files = takeAttachments();
   if (userText) addMsg('user', userText, { files: files.names });
   const note = addMsg('system-note', '');
-  renderSteps(note, [['Current take', 'done'], ['Refine', 'active'], ['Gate', 'todo'], ['Canvas', 'todo']]);
+  renderSteps(note, [['Read the current design', 'done'], ['Make the change', 'active'], ['Check contrast, overflow and copy', 'todo'], ['Put it on the canvas', 'todo']]);
   let acc = '';
   let lastRender = 0;
   try {
@@ -549,6 +584,9 @@ async function refine(payload, userText) {
         if (!$('sliders').classList.contains('hidden')) setTimeout(loadKnobs, 0);
         note.remove();
         addMsg('assistant', `Updated to v${evt.version}.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
+        reportActivity(evt.gate, evt.critic);
+        redoStack.length = 0;
+        updateVersionBadge();
         // The refined result is its own artifact — the old A/B set no longer applies.
         state.variantHtml = {};
         const sw = $('variant-switch');
@@ -760,6 +798,7 @@ $('btn-sliders').onclick = () => {
   const open = $('sliders').classList.contains('hidden');
   $('sliders').classList.toggle('hidden');
   $('btn-sliders').classList.toggle('active', open);
+  $('btn-sliders').setAttribute('aria-checked', String(open));
   $('props-panel').classList.add('hidden');
   $('btn-props').classList.remove('active');
   if (open) loadKnobs();
@@ -793,43 +832,76 @@ function renderKnobs() {
     box.appendChild(p);
     return;
   }
-  for (const k of knobState.knobs) {
-    const row = document.createElement('label');
-    row.className = 'knob-row';
-    const name = document.createElement('span');
-    name.textContent = k.label;
-    row.appendChild(name);
-    const out = document.createElement('output');
-    let input;
-    if (k.type === 'color') {
-      input = document.createElement('input');
+  // Colours read as a row of swatches; ranges and choices as labelled rows.
+  const colours = knobState.knobs.filter((k) => k.type === 'color');
+  const set = (k, v) => {
+    state.overrides.knobs = Object.assign({}, state.overrides.knobs, { [k.var]: v });
+    postCanvas({ type: 'dh-knobs', values: state.overrides.knobs });
+    scheduleSave();
+  };
+  if (colours.length) {
+    const h = document.createElement('div');
+    h.className = 'tune-head';
+    h.textContent = 'Colour';
+    box.appendChild(h);
+    const row = document.createElement('div');
+    row.className = 'knob-swatches';
+    for (const k of colours) {
+      const lab = document.createElement('label');
+      lab.className = 'knob-swatch';
+      lab.dataset.knob = k.var;
+      lab.title = k.label + ' (' + k.var + ')';
+      const input = document.createElement('input');
       input.type = 'color';
       input.value = knobValue(k);
-      out.textContent = input.value;
-    } else if (k.type === 'select') {
-      input = document.createElement('select');
+      input.setAttribute('aria-label', k.label);
+      input.addEventListener('input', () => set(k, input.value));
+      const name = document.createElement('span');
+      name.textContent = k.label;
+      lab.append(input, name);
+      row.appendChild(lab);
+    }
+    box.appendChild(row);
+  }
+  const rest = knobState.knobs.filter((k) => k.type !== 'color');
+  if (rest.length) {
+    const h = document.createElement('div');
+    h.className = 'tune-head';
+    h.textContent = 'Layout';
+    box.appendChild(h);
+  }
+  for (const k of rest) {
+    const row = document.createElement('label');
+    if (k.type === 'select') {
+      row.className = 'knob-row knob-select';
+      row.dataset.knob = k.var;
+      const name = document.createElement('span');
+      name.textContent = k.label;
+      const input = document.createElement('select');
       for (const o of k.options) { const opt = document.createElement('option'); opt.value = o; opt.textContent = o; input.appendChild(opt); }
       input.value = knobValue(k);
+      input.setAttribute('aria-label', k.label);
+      input.addEventListener('input', () => set(k, input.value));
+      row.append(name, input);
     } else {
-      input = document.createElement('input');
+      row.className = 'knob-row knob-range';
+      row.dataset.knob = k.var;
+      const name = document.createElement('span');
+      name.textContent = k.label;
+      const out = document.createElement('output');
+      const input = document.createElement('input');
       input.type = 'range';
       input.min = k.min; input.max = k.max; input.step = k.step;
       input.value = knobValue(k);
+      input.setAttribute('aria-label', k.label);
       out.textContent = input.value + k.unit;
+      input.addEventListener('input', () => { out.textContent = input.value + k.unit; set(k, input.value + k.unit); });
+      row.append(name, out, input);
     }
-    input.setAttribute('aria-label', k.label);
-    input.addEventListener('input', () => {
-      const v = k.type === 'range' ? input.value + k.unit : input.value;
-      if (k.type !== 'select') out.textContent = v;
-      state.overrides.knobs = Object.assign({}, state.overrides.knobs, { [k.var]: v });
-      postCanvas({ type: 'dh-knobs', values: state.overrides.knobs });
-      scheduleSave();
-    });
-    row.appendChild(input);
-    if (k.type !== 'select') row.appendChild(out);
     box.appendChild(row);
   }
 }
+
 function sliderbinding(id, key, fmt) {
   $(id).addEventListener('input', () => {
     const raw = Number($(id).value);
@@ -906,11 +978,8 @@ async function openProject(p) {
   state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
   renderArtboardStrip();
   renderArtifact(state.project.artifact && state.project.artifact.html, true);
-  const versions = state.project.versions || [];
-  if (versions.length) {
-    $('version-badge').textContent = 'v' + versions[versions.length - 1].v;
-    $('version-badge').classList.remove('hidden');
-  }
+  redoStack.length = 0;
+  updateVersionBadge();
   setGateStatus(state.project.gate);
   if (state.project.suggestions && typeof renderSuggestions === 'function') renderSuggestions(state.project.suggestions);
   // Mid-interview reload: re-render the pending questions so the flow survives.
@@ -972,21 +1041,33 @@ async function exportAs(kind) {
   }
 }
 
+/* Harness first: when an agent harness drives generation, that is what the
+   badge names. A bring-your-own-key endpoint shows as the model it calls. */
 function updateBadge() {
   const cfg = state.config;
   const badge = $('model-badge');
-  if (cfg && cfg.driver && adapters && adapters.length) {
-    const a = adapters.find((x) => x.id === cfg.driver && x.available);
-    if (a) { badge.textContent = `⚡ via ${a.name}`; badge.className = 'mono-badge ok'; return; }
+  const chip = typeof renderModelChip === 'function' ? renderModelChip : () => {};
+  if (cfg && cfg.driver) {
+    const a = (adapters || []).find((x) => x.id === cfg.driver);
+    const name = a ? a.name : cfg.driver;
+    badge.textContent = `agent · ${name}`;
+    badge.title = `Generation runs through the ${name} harness. Change it in Settings.`;
+    badge.className = 'mono-badge ok';
+    chip();
+    return;
   }
   if (!cfg || !cfg.providers || !cfg.providers.length) {
-    badge.textContent = 'no model — Settings';
+    badge.textContent = 'not connected';
+    badge.title = 'Connect an agent harness or your own API key';
     badge.className = 'mono-badge err';
+    chip();
     return;
   }
   const p = cfg.providers.find((x) => x.id === cfg.active) || cfg.providers[0];
-  badge.textContent = `${p.name} · ${p.model}`;
+  badge.textContent = `key · ${p.model}`;
+  badge.title = `Your own key: ${p.name} (${p.baseUrl || ''}), model ${p.model}`;
   badge.className = 'mono-badge ok';
+  chip();
 }
 let adapters = [];
 async function loadAdapters() {
@@ -1135,51 +1216,77 @@ function artboardHasHtml(ab) {
   if ('hasHtml' in ab) return ab.hasHtml;
   return !!(ab.html && ab.html.length);
 }
+/* Screens as file tabs above the canvas: click to open, double-click to
+   rename, × to delete (a project keeps at least one), + to add. */
+async function activateArtboard(id) {
+  state.activeArtboard = id;
+  renderArtboardStrip();
+  await api('/api/projects/' + state.project.id + '/artboards/' + id, { activate: true });
+  const proj = await api('/api/projects/' + state.project.id);
+  state.project = proj;
+  state.overrides = (proj.artifact && proj.artifact.overrides) || { vars: {}, texts: {} };
+  renderArtifact(proj.artifact && proj.artifact.html, true);
+  setGateStatus(proj.gate);
+}
 function renderArtboardStrip() {
   const strip = document.getElementById('filmstrip');
   if (!strip) return;
   const abs = (state.project && state.project.artboards) || [];
   strip.innerHTML = '';
-  if (abs.length <= 1 && !(abs[0] && !artboardHasHtml(abs[0]))) { strip.classList.add('hidden'); return; }
-  strip.classList.remove('hidden');
   for (const ab of abs) {
-    const chip = document.createElement('button');
+    const tab = document.createElement('div');
     const empty = !artboardHasHtml(ab);
-    chip.className = 'artboard-chip' + (ab.id === state.activeArtboard ? ' active' : '') + (empty ? ' empty' : '');
+    const on = ab.id === (state.activeArtboard || state.project.activeArtboard);
+    tab.className = 'file-tab-wrap' + (on ? ' on' : '');
+    const chip = document.createElement('button');
+    chip.className = 'artboard-chip file-tab' + (on ? ' active' : '') + (empty ? ' empty' : '');
+    chip.setAttribute('role', 'tab');
+    chip.setAttribute('aria-selected', String(on));
     chip.textContent = ab.name;
-    chip.title = ab.name + (empty ? ' (empty — describe what this screen should be)' : '');
-    chip.addEventListener('click', async () => {
-      if (state.streaming || ab.id === state.activeArtboard) return;
-      state.activeArtboard = ab.id;
-      renderArtboardStrip();
-      await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, { method: 'POST', body: { activate: true } });
-      const proj = await api('/api/projects/' + state.project.id);
-      state.project = proj;
-      state.overrides = (proj.artifact && proj.artifact.overrides) || { vars: {}, texts: {} };
-      renderArtifact(proj.artifact && proj.artifact.html, true);
-      setGateStatus(proj.gate);
-    });
+    chip.title = ab.name + (empty ? ' (empty: describe what this screen should be)' : '') + '. Double-click to rename.';
+    chip.addEventListener('click', () => { if (!state.streaming && !on) activateArtboard(ab.id); if (state.view === 'code') setView('canvas'); });
     chip.addEventListener('dblclick', async () => {
       const name = prompt('Rename screen', ab.name);
       if (name && name.trim()) {
-        await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, { method: 'POST', body: { name: name.trim() } });
+        await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, { name: name.trim() });
         state.project = await api('/api/projects/' + state.project.id);
         renderArtboardStrip();
       }
     });
-    strip.appendChild(chip);
+    tab.appendChild(chip);
+    if (abs.length > 1) {
+      const x = document.createElement('button');
+      x.className = 'file-tab-close';
+      x.textContent = '×';
+      x.title = 'Delete ' + ab.name;
+      x.setAttribute('aria-label', 'Delete ' + ab.name);
+      x.addEventListener('click', async () => {
+        if (state.streaming) return;
+        if (!empty && !confirm(`Delete the screen “${ab.name}”? Its history stays in History.`)) return;
+        await api('/api/projects/' + state.project.id + '/artboards/' + ab.id, null, 'DELETE');
+        const proj = await api('/api/projects/' + state.project.id);
+        state.project = proj;
+        state.activeArtboard = proj.activeArtboard;
+        renderArtboardStrip();
+        renderArtifact(proj.artifact && proj.artifact.html, true);
+      });
+      tab.appendChild(x);
+    }
+    strip.appendChild(tab);
   }
   const add = document.createElement('button');
   add.className = 'artboard-add';
   add.textContent = '＋';
   add.title = 'Add a screen';
+  add.setAttribute('aria-label', 'Add a screen');
   add.addEventListener('click', async () => {
     if (state.streaming || !state.project) return;
-    const r = await api('/api/projects/' + state.project.id + '/artboards', { method: 'POST', body: {} });
+    const r = await api('/api/projects/' + state.project.id + '/artboards', {});
     state.activeArtboard = r.artboardId;
     state.artboards = r.artboards;
     state.project.artboards = state.project.artboards || [];
     state.project.artboards.push({ id: r.artboardId, name: 'Screen ' + r.artboards.length, html: '' });
+    state.project.activeArtboard = r.artboardId;
     state.project.artifact = { html: '', overrides: { vars: {}, texts: {} } };
     renderArtboardStrip();
     renderArtifact('', true);
@@ -1204,6 +1311,87 @@ for (const d of ['desktop', 'tablet', 'mobile']) {
   const btn = document.getElementById('device-' + d);
   if (btn) btn.addEventListener('click', () => setDevice(d));
 }
+
+/* ---------- toolbar: reload, undo/redo across versions, zoom, present ---------- */
+$('btn-reload').onclick = () => {
+  if (state.project && state.project.artifact) renderArtifact(state.project.artifact.html, true);
+};
+function updateVersionBadge() {
+  const vs = (state.project && state.project.versions) || [];
+  const last = vs[vs.length - 1];
+  $('version-badge').classList.toggle('hidden', !last);
+  if (last) $('version-badge').textContent = 'v' + last.v;
+  $('btn-undo').disabled = vs.length < 2 || state.streaming;
+  $('btn-redo').disabled = !redoStack.length || state.streaming;
+}
+// Undo restores the version before the current one; redo walks forward again.
+// Each step is itself a saved version, so nothing is ever lost.
+const redoStack = [];
+async function stepVersion(dir) {
+  if (!state.project || state.streaming) return;
+  const p = await api('/api/projects/' + state.project.id);
+  const vs = p.versions || [];
+  const cur = vs[vs.length - 1];
+  let target;
+  if (dir < 0) {
+    if (vs.length < 2) return;
+    target = vs[vs.length - 2].v;
+    redoStack.push(cur.v);
+  } else {
+    target = redoStack.pop();
+    if (!target) return;
+  }
+  try {
+    const r = await api('/api/projects/' + state.project.id + '/restore', { v: target });
+    state.project.artifact = { html: r.html, overrides: state.overrides };
+    renderArtifact(r.html, true);
+    state.project.versions = (await api('/api/projects/' + state.project.id)).versions;
+    updateVersionBadge();
+    if (typeof loadHistory === 'function' && !$('panel-history').classList.contains('hidden')) loadHistory();
+  } catch (e) { addMsg('error', 'Could not change version: ' + e.message); }
+}
+$('btn-undo').onclick = () => stepVersion(-1);
+$('btn-redo').onclick = () => stepVersion(1);
+
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
+state.zoom = 1;
+function setZoom(z) {
+  state.zoom = z;
+  const wrap = $('canvas-frame-wrap');
+  // Zooming out widens the layout viewport: the page reflows as if the window
+  // were bigger, then is drawn smaller, like a design tool's canvas zoom.
+  wrap.style.zoom = String(z);
+  wrap.style.setProperty('--zoom', String(z));
+  $('zoom-level').textContent = Math.round(z * 100) + '%';
+}
+$('zoom-in').onclick = () => setZoom(ZOOMS.find((v) => v > state.zoom + 0.001) || state.zoom);
+$('zoom-out').onclick = () => setZoom([...ZOOMS].reverse().find((v) => v < state.zoom - 0.001) || state.zoom);
+$('zoom-level').onclick = () => setZoom(1);
+document.addEventListener('keydown', (e) => {
+  if (document.documentElement.dataset.view !== 'project' || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
+  if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); $('zoom-in').click(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); $('zoom-out').click(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); setZoom(1); }
+});
+
+/* Present: the finished page full screen, without the studio's runtime. */
+function openPresent() {
+  if (!state.project || !state.project.artifact || !state.project.artifact.html) return;
+  const ov = $('present');
+  const ab = state.activeArtboard ? '?artboard=' + encodeURIComponent(state.activeArtboard) : '';
+  $('present-frame').src = '/api/projects/' + state.project.id + '/export' + ab;
+  ov.classList.remove('hidden');
+  if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {});
+}
+function closePresent() {
+  $('present').classList.add('hidden');
+  $('present-frame').src = 'about:blank';
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('btn-present').onclick = openPresent;
+$('present-close').onclick = closePresent;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('present').classList.contains('hidden')) closePresent(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('present').classList.contains('hidden')) closePresent(); });
 
 // Boot after every script has run: home.js defines the router boot calls into.
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

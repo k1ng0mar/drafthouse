@@ -242,7 +242,7 @@ const TESTS = [
       await openStudio(page, multiArtboard);
       const chips = await page.evaluate(() => [...document.querySelectorAll('#filmstrip .artboard-chip')].map((c) => c.textContent.trim()));
       await shot(page, 'filmstrip');
-      const second = await page.$('#filmstrip .artboard-chip:nth-child(2)');
+      const second = await page.$('#filmstrip .file-tab-wrap:nth-child(2) .artboard-chip');
       let activated = null;
       if (second) {
         await second.click();
@@ -449,7 +449,8 @@ const TESTS = [
         thumbs: document.querySelectorAll('.project-thumb iframe').length,
         systems: document.querySelectorAll('.system-card:not(.add)').length,
         importCards: document.querySelectorAll('.system-card.add').length,
-        types: document.querySelectorAll('.type-pill').length,
+        types: document.querySelectorAll('#tpl-grid .tpl[data-type]').length,
+        blank: document.querySelectorAll('#tpl-grid .tpl.blank').length,
         focus: document.activeElement && document.activeElement.id,
         exportHidden: getComputedStyle(document.getElementById('btn-export')).display === 'none' || !document.getElementById('btn-export').offsetParent,
       }));
@@ -459,7 +460,7 @@ const TESTS = [
           ['opens on home, not the canvas', info.view === 'home' && info.workspaceHidden],
           ['recent projects listed with live thumbnails', info.cards > 0 && info.thumbs > 0],
           ['design systems shown with import cards', info.systems > 0 && info.importCards === 3],
-          ['all nine artifact types offered', info.types === 9],
+          ['template grid offers blank plus all nine types', info.types === 9 && info.blank === 1],
           ['prompt box focused', info.focus === 'home-input'],
           ['project-only controls hidden', info.exportHidden],
           ['no uncaught page errors', page.__errors.length === 0],
@@ -565,11 +566,11 @@ const TESTS = [
     async run(page) {
       await openStudio(page, realDesign);
       await page.click('#btn-sliders');
-      await page.waitForSelector('.knob-row', { timeout: 8000 });
+      await page.waitForSelector('[data-knob]', { timeout: 8000 });
       const s1 = await shot(page, 'tune');
-      const count = await page.locator('.knob-row').count();
+      const count = await page.locator('[data-knob]').count();
       const source = await page.textContent('#knob-source');
-      const color = page.locator('.knob-row input[type=color]').first();
+      const color = page.locator('[data-knob] input[type=color]').first();
       const varName = await page.evaluate(() => knobState.knobs.find((k) => k.type === 'color').var);
       await color.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page.waitForTimeout(300);

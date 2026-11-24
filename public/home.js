@@ -1,17 +1,25 @@
 'use strict';
 /* Home: the studio opens here, not on an empty canvas.
- * A prompt box to start something new, recent projects with live thumbnails,
- * and the design systems designs are bound to.
- * Routes: #/ is home, #/p/<id> is a project. */
+ * One prompt card (attach, design system, takes, model, send) with a template
+ * grid under it, then the library: projects and design systems, searchable,
+ * as a grid or a list. Routes: #/ is home, #/p/<id> is a project. */
 
-const home = { type: null, variants: 1, files: [] };
+const home = { type: null, variants: 1, files: [], lib: 'projects', layout: localStorage.getItem('dh-lib-layout') || 'grid', systems: [] };
 
-const EXAMPLES = [
-  ['website', 'Landing page for a night-shift bakery in Rotterdam that delivers to hospital staff'],
-  ['mobile-app', 'Habit tracker app for people recovering from burnout, three screens'],
-  ['dashboard', 'Ops dashboard for a regional bike-share: docks, rebalancing vans, outages'],
-  ['slides', 'Six-slide investor update for a seed-stage climate hardware startup'],
-  ['one-pager', 'One-page proposal for a school garden programme, printable'],
+const svg = (body, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+
+/* Template tiles: a drawn glyph per artifact type, so the grid reads at a glance. */
+const TEMPLATES = [
+  [null, 'Blank', 'The studio picks the type', '<rect x="14" y="8" width="20" height="28" rx="2"/><path d="M28 8v6h6"/>'],
+  ['website', 'Website', 'Landing or content page', '<rect x="6" y="9" width="36" height="26" rx="2"/><path d="M6 15h36"/><rect x="11" y="19" width="14" height="3" rx="1"/><rect x="11" y="25" width="20" height="2" rx="1"/><rect x="11" y="29" width="8" height="3" rx="1.5"/>'],
+  ['web-app', 'Web app', 'Product UI with states', '<rect x="6" y="9" width="36" height="26" rx="2"/><path d="M15 9v26"/><rect x="19" y="14" width="18" height="6" rx="1"/><rect x="19" y="23" width="8" height="8" rx="1"/><rect x="29" y="23" width="8" height="8" rx="1"/>'],
+  ['mobile-app', 'Mobile app', 'Phone screens', '<rect x="16" y="5" width="16" height="34" rx="3"/><path d="M22 8h4"/><rect x="19" y="13" width="10" height="5" rx="1"/><rect x="19" y="21" width="10" height="2.5" rx="1"/><rect x="19" y="30" width="10" height="4" rx="2"/>'],
+  ['dashboard', 'Dashboard', 'Metrics, tables, charts', '<rect x="6" y="9" width="36" height="26" rx="2"/><rect x="10" y="13" width="9" height="6" rx="1"/><rect x="21" y="13" width="9" height="6" rx="1"/><rect x="32" y="13" width="6" height="6" rx="1"/><path d="M10 31l7-6 6 3 7-7 8 5"/>'],
+  ['slides', 'Slides', '16:9 deck, PPTX ready', '<rect x="4" y="12" width="28" height="18" rx="2"/><rect x="16" y="18" width="28" height="18" rx="2" class="fill"/><path d="M21 24h12M21 28h18"/>'],
+  ['one-pager', 'Document', 'Printable one-pager', '<rect x="13" y="5" width="22" height="30" rx="2"/><path d="M17 11h10M17 16h14M17 20h14M17 24h9M17 29h6"/>'],
+  ['wireframe', 'Wireframe', 'Structure, greyscale', '<rect x="6" y="9" width="36" height="26" rx="2" stroke-dasharray="3 2"/><path d="M10 14h12M10 18h20"/><rect x="10" y="22" width="12" height="9" rx="1" stroke-dasharray="2 2"/><path d="M10 22l12 9M22 22l-12 9" opacity=".5"/><rect x="26" y="22" width="12" height="9" rx="1" stroke-dasharray="2 2"/>'],
+  ['social', 'Social post', 'Fixed-size asset', '<rect x="11" y="7" width="26" height="26" rx="2"/><circle cx="19" cy="15" r="3"/><path d="M11 28l8-7 6 5 4-3 8 6"/>'],
+  ['design-system', 'Design system', 'Tokens, type, components', '<circle cx="14" cy="14" r="5"/><circle cx="24" cy="14" r="5" class="fill"/><circle cx="34" cy="14" r="5"/><path d="M9 26h30M9 31h20"/>'],
 ];
 
 function route() {
@@ -19,19 +27,28 @@ function route() {
   return m ? { view: 'project', id: m[1] } : { view: 'home' };
 }
 
-function setView(view) {
+/* Theme dots, model badge and Settings live in the home header and in the
+   workspace file bar; move the same nodes rather than keep two copies. */
+function placeShared(view) {
+  const host = view === 'home' ? $('shared-controls') : $('filebar-right');
+  for (const id of ['theme-switch', 'model-badge', 'btn-settings']) host.appendChild($(id));
+}
+
+function setAppView(view) {
   document.documentElement.dataset.view = view;
   $('home').hidden = view !== 'home';
   $('workspace').hidden = view !== 'project';
+  placeShared(view);
 }
 
 async function showHome() {
-  setView('home');
+  setAppView('home');
   document.title = 'Drafthouse Studio';
   sessionStorage.removeItem('dh-project');
   state.project = null;
   delete document.documentElement.dataset.project;
-  renderHomeSystems();
+  renderModelChip();
+  await renderHomeSystems();
   renderHomeProjects();
   renderHomeTray();
   setTimeout(() => $('home-input').focus(), 0);
@@ -40,7 +57,7 @@ async function showHome() {
 async function onRoute() {
   const r = route();
   if (r.view === 'project') {
-    setView('project');
+    setAppView('project');
     if (!state.project || state.project.id !== r.id) {
       try { await openProject({ id: r.id }); }
       catch (e) { location.hash = '#/'; addMsg('error', 'Could not open that project: ' + e.message); }
@@ -61,7 +78,7 @@ function timeAgo(iso) {
   return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
-const TYPE_LABEL = { website: 'Website', 'web-app': 'Web app', 'mobile-app': 'Mobile app', dashboard: 'Dashboard', slides: 'Slides', 'one-pager': 'One-pager', social: 'Social', wireframe: 'Wireframe', 'design-system': 'Design system' };
+const TYPE_LABEL = Object.fromEntries(TEMPLATES.filter((t) => t[0]).map((t) => [t[0], t[1]]));
 
 /* Thumbnails are the real page drawn small; scale each to its card's width. */
 const thumbObserver = new ResizeObserver((entries) => {
@@ -73,26 +90,34 @@ const thumbObserver = new ResizeObserver((entries) => {
   }
 });
 
+let projectCache = [];
 async function renderHomeProjects() {
   const host = $('home-projects');
-  let list = [];
-  try { list = (await api('/api/projects')).projects || []; } catch (e) { host.textContent = 'Could not load projects: ' + e.message; return; }
+  try { projectCache = (await api('/api/projects')).projects || []; } catch (e) { host.textContent = 'Could not load projects: ' + e.message; return; }
+  drawProjects();
+}
+
+function drawProjects() {
+  const host = $('home-projects');
+  const q = $('lib-search').value.trim().toLowerCase();
+  const list = projectCache.filter((p) => !q || p.name.toLowerCase().includes(q) || (TYPE_LABEL[p.type] || '').toLowerCase().includes(q));
+  host.className = 'home-projects ' + home.layout;
   host.textContent = '';
   if (!list.length) {
     const p = document.createElement('p');
     p.className = 'home-empty';
-    p.textContent = 'Your projects will show up here.';
+    p.textContent = q ? `No projects match “${q}”.` : 'Your projects will show up here.';
     host.appendChild(p);
     return;
   }
-  for (const pr of list.slice(0, 24)) {
+  for (const pr of list.slice(0, 60)) {
     const card = document.createElement('article');
     card.className = 'project-card';
     const link = document.createElement('a');
     link.href = '#/p/' + pr.id;
     link.className = 'project-thumb';
     link.setAttribute('aria-label', 'Open ' + pr.name);
-    if (pr.hasArtifact) {
+    if (pr.hasArtifact && home.layout === 'grid') {
       const frame = document.createElement('iframe');
       frame.loading = 'lazy';
       frame.tabIndex = -1;
@@ -105,7 +130,7 @@ async function renderHomeProjects() {
     } else {
       const blank = document.createElement('span');
       blank.className = 'project-blank';
-      blank.textContent = 'No design yet';
+      blank.innerHTML = home.layout === 'list' ? svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>') : 'No design yet';
       link.appendChild(blank);
     }
     const meta = document.createElement('div');
@@ -134,17 +159,24 @@ async function renderHomeProjects() {
   }
 }
 
+function swatchFor(s) {
+  const c = ((s && s.tokens) || {}).colors || {};
+  return `linear-gradient(90deg, ${c.background || '#fff'} 0 46%, ${c.accent || '#888'} 46% 64%, ${c.text || '#111'} 64% 82%, ${c.surface || c.border || '#ddd'} 82%)`;
+}
+
 async function renderHomeSystems() {
   const host = $('home-systems');
   const sel = $('home-system');
-  let systems = [];
   try {
     const list = (await api('/api/design-systems')).systems || [];
-    systems = await Promise.all(list.map((s) => api('/api/design-systems/' + s.id).catch(() => s)));
-  } catch { systems = []; }
+    home.systems = await Promise.all(list.map((s) => api('/api/design-systems/' + s.id).catch(() => s)));
+  } catch { home.systems = []; }
+  const systems = home.systems;
   const chosen = sel.value || localStorage.getItem('dh-home-system') || '';
   sel.innerHTML = '<option value="">Studio picks a direction</option>' + systems.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   sel.value = systems.some((s) => s.id === chosen) ? chosen : '';
+  renderSystemChip();
+
   host.textContent = '';
   for (const s of systems) {
     const c = ((s.tokens || {}).colors) || {};
@@ -174,11 +206,7 @@ async function renderHomeSystems() {
     const src = document.createElement('span');
     src.textContent = { builtin: 'Built in', generated: 'Described', 'css-import': 'From CSS', 'url-import': 'From a website', 'repo-import': 'From a repo' }[s.source] || s.source || '';
     card.append(sw, name, src);
-    card.onclick = () => {
-      sel.value = sel.value === s.id ? '' : s.id;
-      localStorage.setItem('dh-home-system', sel.value);
-      renderHomeSystems();
-    };
+    card.onclick = () => chooseSystem(sel.value === s.id ? '' : s.id);
     host.appendChild(card);
   }
   for (const [tab, label, note] of [['url', 'From a website', 'Measure a live site'], ['repo', 'From a repo', 'Read tokens and components'], ['describe', 'Describe a brand', 'The model writes the tokens']]) {
@@ -191,36 +219,104 @@ async function renderHomeSystems() {
   }
 }
 
+function chooseSystem(id) {
+  $('home-system').value = id;
+  localStorage.setItem('dh-home-system', id);
+  renderSystemChip();
+  document.querySelectorAll('#home-systems .system-card:not(.add)').forEach((c, i) => {
+    const on = home.systems[i] && home.systems[i].id === id;
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function renderSystemChip() {
+  const id = $('home-system').value;
+  const s = home.systems.find((x) => x.id === id);
+  $('home-system-name').textContent = s ? s.name : 'Studio picks a direction';
+  $('home-system-swatch').style.background = s ? swatchFor(s) : 'conic-gradient(from 90deg, #d9622b, #e3b23c, #3d7f6f, #3b5bdb, #d9622b)';
+}
+
+function openSystemPop() {
+  const pop = $('home-system-pop');
+  pop.textContent = '';
+  const current = $('home-system').value;
+  const item = (id, name, note, bg) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(current === id));
+    b.className = current === id ? 'on' : '';
+    b.innerHTML = `<span class="ds-chip-swatch"></span><span><strong></strong><span></span></span>`;
+    b.querySelector('.ds-chip-swatch').style.background = bg;
+    b.querySelector('strong').textContent = name;
+    b.querySelector('span span').textContent = note;
+    b.onclick = () => { chooseSystem(id); closeSystemPop(); };
+    pop.appendChild(b);
+  };
+  item('', 'Studio picks a direction', 'Inferred from the brief', 'conic-gradient(from 90deg, #d9622b, #e3b23c, #3d7f6f, #3b5bdb, #d9622b)');
+  for (const s of home.systems) item(s.id, s.name, ((s.tokens || {}).fonts || {}).heading ? String(s.tokens.fonts.heading).split(',')[0].replace(/["']/g, '') : '', swatchFor(s));
+  const imp = document.createElement('button');
+  imp.type = 'button';
+  imp.className = 'ds-import';
+  imp.textContent = 'Import a design system…';
+  imp.onclick = () => { closeSystemPop(); openSystemDialog('url'); };
+  pop.appendChild(imp);
+  pop.classList.remove('hidden');
+  $('home-system-chip').setAttribute('aria-expanded', 'true');
+}
+function closeSystemPop() {
+  $('home-system-pop').classList.add('hidden');
+  $('home-system-chip').setAttribute('aria-expanded', 'false');
+}
+
+/* Harness first: name the agent when one drives generation, else the model behind the key. */
+function renderModelChip() {
+  const cfg = state.config || {};
+  const p = (cfg.providers || []).find((x) => x.id === cfg.active) || (cfg.providers || [])[0];
+  const label = $('home-model-chip').querySelector('small');
+  if (cfg.driver) {
+    const a = (typeof adapters !== 'undefined' ? adapters : []).find((x) => x.id === cfg.driver);
+    label.textContent = 'Agent';
+    $('home-model-name').textContent = a ? a.name : cfg.driver;
+  } else if (p) {
+    label.textContent = 'Your key';
+    $('home-model-name').textContent = p.model || p.name;
+  } else {
+    label.textContent = 'Not connected';
+    $('home-model-name').textContent = 'Connect';
+  }
+}
+
 /* Called by the design-system dialog after it creates one. */
 function onSystemsChanged(system) {
   if (document.documentElement.dataset.view === 'home' && system) {
-    $('home-system').value = system.id;
     localStorage.setItem('dh-home-system', system.id);
+    $('home-system').value = system.id;
     renderHomeSystems();
   }
 }
 
-function renderHomeExamples() {
-  const host = $('home-examples');
-  host.textContent = '';
-  const label = document.createElement('span');
-  label.className = 'home-examples-label';
-  label.textContent = 'Try';
-  host.appendChild(label);
-  for (const [type, text] of EXAMPLES) {
+function renderTemplates() {
+  const grid = $('tpl-grid');
+  grid.textContent = '';
+  for (const [type, label, note, glyph] of TEMPLATES) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'example';
-    b.textContent = text;
-    b.onclick = () => { $('home-input').value = text; setHomeType(type); $('home-input').focus(); };
-    host.appendChild(b);
+    b.className = 'type-pill tpl' + (type ? '' : ' blank') + (home.type === type ? ' on' : '');
+    if (type) b.dataset.type = type;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(home.type === type));
+    b.innerHTML = `<svg class="tpl-glyph" viewBox="0 0 48 44" aria-hidden="true">${glyph}</svg><strong>${label}</strong><span>${note}</span>`;
+    b.onclick = () => setHomeType(type);
+    grid.appendChild(b);
   }
 }
 
 function setHomeType(type) {
-  home.type = home.type === type ? null : type;
-  document.querySelectorAll('.type-pill').forEach((p) => {
-    const on = p.dataset.type === home.type;
+  home.type = type || null;
+  document.querySelectorAll('#tpl-grid .tpl').forEach((p) => {
+    const on = (p.dataset.type || null) === home.type;
     p.classList.toggle('on', on);
     p.setAttribute('aria-checked', String(on));
   });
@@ -247,7 +343,7 @@ function renderHomeTray() {
     }
     const label = document.createElement('span');
     label.className = 'attach-label';
-    label.innerHTML = `<span class="attach-name"></span><span class="attach-meta"></span>`;
+    label.innerHTML = '<span class="attach-name"></span><span class="attach-meta"></span>';
     label.firstChild.textContent = file.name;
     label.lastChild.textContent = fmtSize(file.size);
     chip.appendChild(label);
@@ -270,14 +366,14 @@ function addHomeFiles(list) {
   renderHomeTray();
 }
 
-/** Start a project from the home composer and hand over to the workspace. */
+/** Start a project from the home card and hand over to the workspace. */
 async function startFromHome(e) {
   if (e) e.preventDefault();
   const brief = $('home-input').value.trim() || (home.files.length ? 'Use the attached files.' : '');
   if (!brief) { $('home-input').focus(); return; }
+  if (!(state.config && ((state.config.providers || []).length || state.config.driver))) { openSetup(); return; }
   const btn = $('home-start');
   btn.disabled = true;
-  btn.textContent = 'Starting…';
   try {
     const systemId = $('home-system').value || null;
     const project = await api('/api/projects', { name: brief.slice(0, 60), designSystemId: systemId });
@@ -289,7 +385,7 @@ async function startFromHome(e) {
     // racing this one would wipe the chat the brief is about to land in.
     await openProject({ id: project.id });
     history.pushState(null, '', '#/p/' + project.id);
-    setView('project');
+    setAppView('project');
     if (systemId && $('design-system')) $('design-system').value = systemId;
     state.type = home.type;
     state.variants = home.variants;
@@ -302,7 +398,29 @@ async function startFromHome(e) {
     addMsg('error', 'Could not start: ' + err.message);
   }
   btn.disabled = false;
-  btn.textContent = 'Start';
+}
+
+function setLib(which) {
+  home.lib = which;
+  for (const b of document.querySelectorAll('.lib-tab')) {
+    const on = b.dataset.lib === which;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  $('lib-projects').hidden = which !== 'projects';
+  $('lib-systems').hidden = which !== 'systems';
+  $('lib-search').closest('.lib-search').hidden = which !== 'projects';
+  document.querySelector('.lib-view').hidden = which !== 'projects';
+}
+
+function setLayout(layout) {
+  home.layout = layout;
+  localStorage.setItem('dh-lib-layout', layout);
+  $('lib-grid').classList.toggle('on', layout === 'grid');
+  $('lib-list').classList.toggle('on', layout === 'list');
+  $('lib-grid').setAttribute('aria-checked', String(layout === 'grid'));
+  $('lib-list').setAttribute('aria-checked', String(layout === 'list'));
+  drawProjects();
 }
 
 $('home-composer').addEventListener('submit', startFromHome);
@@ -318,17 +436,27 @@ $('home-attach').onclick = () => {
   input.dataset.target = 'home';
   input.click();
 };
-document.querySelectorAll('.type-pill').forEach((p) => { p.onclick = () => setHomeType(p.dataset.type); });
 $('home-variants').onclick = () => {
   home.variants = home.variants > 1 ? 1 : 3;
   $('home-variants').classList.toggle('active', home.variants > 1);
   $('home-variants').setAttribute('aria-pressed', String(home.variants > 1));
 };
-$('home-system').onchange = () => { localStorage.setItem('dh-home-system', $('home-system').value); renderHomeSystems(); };
-$('home-blank').onclick = async () => {
-  const p = await api('/api/projects', { name: 'Untitled design', designSystemId: $('home-system').value || null });
-  location.hash = '#/p/' + p.id;
+$('home-system-chip').onclick = (e) => {
+  e.stopPropagation();
+  if ($('home-system-pop').classList.contains('hidden')) openSystemPop(); else closeSystemPop();
 };
+document.addEventListener('click', (e) => { if (!e.target.closest('.chip-wrap')) closeSystemPop(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSystemPop(); });
+$('home-model-chip').onclick = () => openSetup();
+$('tpl-toggle').onclick = () => {
+  const open = $('tpl-toggle').getAttribute('aria-expanded') !== 'true';
+  $('tpl-toggle').setAttribute('aria-expanded', String(open));
+  $('tpl-grid').hidden = !open;
+};
+for (const b of document.querySelectorAll('.lib-tab')) b.onclick = () => setLib(b.dataset.lib);
+$('lib-search').addEventListener('input', drawProjects);
+$('lib-grid').onclick = () => setLayout('grid');
+$('lib-list').onclick = () => setLayout('list');
 {
   const zone = $('home-composer');
   zone.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); zone.classList.add('drop-target'); } });
@@ -336,5 +464,6 @@ $('home-blank').onclick = async () => {
   zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('drop-target'); addHomeFiles(e.dataTransfer.files); });
 }
 
-renderHomeExamples();
+renderTemplates();
+setLayout(home.layout);
 window.addEventListener('hashchange', onRoute);

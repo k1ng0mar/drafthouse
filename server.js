@@ -413,7 +413,8 @@ const routes = [
       });
       if (!cfg.providers.find((p) => p.id === cfg.active)) cfg.active = cfg.providers[0] && cfg.providers[0].id;
     }
-    cfg.reviewModel = body.reviewModel || null;
+    // Only touch what was sent: choosing a harness must not wipe the review model.
+    if (body.reviewModel !== undefined) cfg.reviewModel = body.reviewModel || null;
     if (body.driver !== undefined) cfg.driver = body.driver || null;
     store.saveConfig(cfg);
     send(res, 200, store.maskConfig(cfg));

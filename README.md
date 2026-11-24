@@ -1,6 +1,8 @@
 # Drafthouse Studio
 
-An open-source design canvas for AI. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder. It works with any model that speaks the OpenAI chat API, and any agent harness can drive it over MCP or HTTP.
+An open-source design canvas for agent harnesses such as Hermes and Pantheon. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder.
+
+The work is done by an agent harness you already run: the studio finds the ones installed on this machine and hands each brief to the one you pick. Harnesses can also drive the studio themselves over MCP or HTTP. Bring your own key is the alternative: any endpoint that speaks the OpenAI chat API.
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the result. Blocking findings trigger a bounded fix round.
 
@@ -12,12 +14,14 @@ node server.js            # http://localhost:7749
 
 Requires Node 18+. There are no runtime dependencies and no build step. The server binds to `127.0.0.1`; set `PORT` to change the port.
 
-On first run a setup screen offers two paths:
+On first run, setup asks who should do the design work:
 
-- **Detected on this machine:** installed agent CLIs and local model endpoints. API keys stay on the server and OAuth credentials are never read.
-- **Connect an API:** any OpenAI-compatible endpoint (base URL, key, model id), plus an optional vision model for screenshot review.
+- **An agent harness on this machine** (recommended). The studio lists the harnesses it finds (Hermes, Pantheon, Claude Code, Codex, OpenCode, Copilot CLI and others), with what each can do: run briefs, expose a model endpoint, or drive the studio over MCP. Pick one and each brief goes to that CLI with its own login, in a throwaway folder. If the harness also serves a model endpoint (the Hermes router, the Pantheon gateway), the studio uses it for the quick passes too: fix rounds and the design review. Without one, those passes are skipped until you add a key in Settings. Each card also has the MCP wiring for the other direction.
+- **Bring your own key.** Presets for OpenRouter, OpenAI, Ollama and LM Studio, one-click connect for endpoints already reachable with a key in your environment, or any base URL plus key. Pick a main model and, optionally, a review model that can see images. Keys stay on the server; OAuth credentials are never read.
 
-After setup the studio opens on its home screen: a prompt box with the artifact types, your recent projects with live thumbnails, and your design systems. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
+After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the nine artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
+
+In a project, the chat sits on the left: messages, a progress checklist for each turn, and collapsible rows for what the checks and the review found. Above the canvas are file tabs, one per screen (double-click to rename, × to delete, + to add), plus a Source tab for the HTML. The toolbar has reload, undo and redo across versions, the Tweaks switch, the modes (view, comment, edit, arrange, fields), device widths, zoom (Ctrl +, Ctrl −, Ctrl 0) and Present, which shows the finished page full screen.
 
 Rendering (the gate, PDF, PowerPoint, thumbnails for the critic) uses `playwright-core` and a local Chrome or Chromium. The server copies `playwright-core` to `~/.cache/drafthouse/pw` on start, because loading it from a network or synced folder can take minutes per render. `npm run pw:cache` does the same by hand.
 
@@ -52,7 +56,7 @@ A model that can't read images still gets the file names, and the chat tells you
 - **Comment mode:** click an element and say what to change about it.
 - **Edit text mode:** type directly on the canvas.
 - **Arrange mode:** click an element to select it, drag it to move, and use the handles to resize. Moves snap to the parent's edges and centre and to sibling edges. Shift locks the axis, Alt turns snapping off, arrow keys nudge, Tab selects the parent, and Ctrl+Z undoes. The toolbar aligns the element left, centre, right, top, middle or bottom within its parent. Changes are saved as plain inline CSS (`translate`, `width`, `height`) and recorded as one version when you leave the mode. Later refinements keep them.
-- **Tune panel:** each design declares 3 to 6 sliders for the values that shape it most, such as hero spacing, accent colour or column count. Each slider is a CSS custom property, so moving it is instant and needs no model call. Designs without declared sliders get them from their `:root` colour and size variables. Four page-wide sliders (text size, hue, corner radius, content width) sit below. Values are saved and baked into every export.
+- **Tweaks:** each design declares 3 to 6 sliders for the values that shape it most, such as hero spacing, accent colour or column count. Each slider is a CSS custom property, so moving it is instant and needs no model call. Designs without declared sliders get them from their `:root` colour and size variables. Four page-wide sliders (text size, hue, corner radius, content width) sit below. Values are saved and baked into every export.
 - **Props:** generated pages can declare editable fields (text, links, show/hide sections) that you change in a panel without a model call.
 - **History:** every model write is saved as a version you can restore.
 

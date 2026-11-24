@@ -14,114 +14,95 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
 </head>
 <body>
   <header id="topbar">
-    <a class="brand" href="#/" title="All projects"><span class="brand-mark">D</span> Drafthouse</a>
-    <span class="crumb-sep project-only" aria-hidden="true">/</span>
-    <input id="project-name" class="project-only" title="Project name" value="Untitled design">
-    <span id="version-badge" class="mono-badge hidden project-only">v1</span>
-
-    <div class="mode-switch project-only" role="tablist" aria-label="Workspace mode">
-      <button role="tab" id="mode-canvas" class="mode-tab active" aria-selected="true">Canvas</button>
-      <button role="tab" id="mode-code" class="mode-tab" aria-selected="false">Code</button>
-    </div>
-
-    <div class="top-controls">
-      <div id="theme-switch" role="radiogroup" aria-label="Theme" title="Theme">
+    <a class="brand" href="#/" title="All projects"><span class="brand-mark">D</span><span class="brand-text">Drafthouse<small>Studio</small></span></a>
+    <div id="shared-controls" class="top-controls">
+      <div id="theme-switch" role="radiogroup" aria-label="Studio theme" title="Studio theme">
         <button class="theme-dot" data-theme-set="folio" role="radio" title="Folio (warm light)"><i></i></button>
         <button class="theme-dot" data-theme-set="paper" role="radio" title="Paper (ink on paper)"><i></i></button>
         <button class="theme-dot" data-theme-set="noir" role="radio" title="Noir (warm dark)"><i></i></button>
         <button class="theme-dot" data-theme-set="slate" role="radio" title="Slate (cool dark)"><i></i></button>
       </div>
-      <label class="field project-only">
-        <span>System</span>
-        <select id="design-system"></select>
-      </label>
-      <button id="btn-new-system" class="ghost project-only" title="Create or import a design system">＋</button>
       <span id="model-badge" class="mono-badge" title="Active model provider">—</span>
-      <button id="btn-settings" class="ghost">Settings</button>
-      <div class="menu-wrap project-only">
-        <button id="btn-export" class="primary" aria-haspopup="menu" aria-expanded="false">Export</button>
-        <div id="export-menu" class="menu hidden" role="menu">
-          <button role="menuitem" data-export="html"><strong>HTML</strong><span>One standalone file, opens anywhere</span></button>
-          <button role="menuitem" data-export="pdf"><strong>PDF</strong><span>Slides one per page, pages as they look on screen</span></button>
-          <button role="menuitem" data-export="pptx"><strong>PowerPoint</strong><span>Every screen as slides, text stays editable</span></button>
-          <button role="menuitem" data-export="zip"><strong>Folder (ZIP)</strong><span>One HTML file per screen, images as files, HANDOFF.md</span></button>
-          <button role="menuitem" data-export="handoff"><strong>Handoff notes</strong><span>HANDOFF.md: tokens, contrast, type, fields, gate report</span></button>
-        </div>
-      </div>
+      <button id="btn-settings" class="icon-btn" title="Settings: model providers" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
 
   <main id="home" aria-label="Home">
     <section class="home-hero">
-      <h1 class="home-title">What are we making?</h1>
-      <p class="home-sub">Describe it, drop in a screenshot or a brief, and it lands on the canvas checked for contrast, overflow and filler copy.</p>
-      <form id="home-composer" class="home-composer" autocomplete="off">
-        <div id="home-attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
-        <textarea id="home-input" rows="3" aria-label="Describe what you want to make"
-          placeholder="A booking site for a small climbing gym in Sheffield, warm and a bit rough around the edges"></textarea>
-        <div class="home-types" role="radiogroup" aria-label="What kind of thing">
-          <button type="button" class="type-pill" data-type="website">Website</button>
-          <button type="button" class="type-pill" data-type="web-app">Web app</button>
-          <button type="button" class="type-pill" data-type="mobile-app">Mobile app</button>
-          <button type="button" class="type-pill" data-type="dashboard">Dashboard</button>
-          <button type="button" class="type-pill" data-type="slides">Slide deck</button>
-          <button type="button" class="type-pill" data-type="one-pager">One-pager</button>
-          <button type="button" class="type-pill" data-type="social">Social post</button>
-          <button type="button" class="type-pill" data-type="wireframe">Wireframe</button>
-          <button type="button" class="type-pill" data-type="design-system">Design system</button>
+      <h1 class="home-title">What should we create?</h1>
+      <form id="home-composer" class="home-card" autocomplete="off">
+        <div class="home-prompt">
+          <div id="home-attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
+          <textarea id="home-input" rows="3" aria-label="Describe what you want to make"
+            placeholder="Describe what you want to make, or drop in screenshots, a logo or a brief"></textarea>
+          <div class="home-bar">
+            <button type="button" id="home-attach" class="icon-btn boxed" title="Attach screenshots, logos, photos, DOCX, PPTX, XLSX, TXT, MD, CSV" aria-label="Attach files"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="chip-wrap">
+              <button type="button" id="home-system-chip" class="ds-chip" aria-haspopup="listbox" aria-expanded="false">
+                <span id="home-system-swatch" class="ds-chip-swatch" aria-hidden="true"></span>
+                <span class="ds-chip-text"><small>Design system <svg class="ic tiny" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></small><b id="home-system-name">Studio picks a direction</b></span>
+              </button>
+              <div id="home-system-pop" class="menu ds-pop hidden" role="listbox" aria-label="Design system"></div>
+            </div>
+            <select id="home-system" aria-label="Design system" hidden></select>
+            <button type="button" id="home-variants" class="icon-btn boxed" aria-pressed="false" title="Make three different takes to compare" aria-label="Three takes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="7" height="12" rx="1.5"/><rect x="14" y="6" width="7" height="12" rx="1.5"/></svg></button>
+            <span class="home-spacer"></span>
+            <button type="button" id="home-model-chip" class="model-chip" title="Model provider: open Settings"><small>Model</small><b id="home-model-name">—</b></button>
+            <button type="submit" id="home-start" class="send-round" title="Start (Enter)" aria-label="Start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
         </div>
-        <div class="home-bar">
-          <button type="button" id="home-attach" class="ghost" title="Screenshots, logos, photos, DOCX, PPTX, XLSX, TXT, MD, CSV">Attach</button>
-          <label class="home-brand">Brand
-            <select id="home-system" aria-label="Design system"></select>
-          </label>
-          <button type="button" id="home-variants" class="ghost" aria-pressed="false" title="Make three different takes to compare">3 takes</button>
-          <span class="home-spacer"></span>
-          <span class="hint">Enter to start · Shift+Enter for a new line</span>
-          <button type="submit" id="home-start" class="primary">Start</button>
+        <div class="home-templates">
+          <button type="button" id="tpl-toggle" class="tpl-toggle" aria-expanded="true" aria-controls="tpl-grid">Choose a template <svg class="ic tiny" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div id="tpl-grid" class="tpl-grid" role="radiogroup" aria-label="What kind of thing"></div>
         </div>
       </form>
-      <div id="home-examples" class="home-examples" aria-label="Examples"></div>
     </section>
 
-    <section class="home-section" aria-labelledby="home-recent-h">
-      <header class="home-section-head">
-        <h2 id="home-recent-h">Recent</h2>
-        <button type="button" id="home-blank" class="ghost">New blank project</button>
-      </header>
-      <div id="home-projects" class="home-projects"></div>
-    </section>
-
-    <section class="home-section" aria-labelledby="home-systems-h">
-      <header class="home-section-head">
-        <h2 id="home-systems-h">Design systems</h2>
-        <span class="home-section-note">Every design is bound to one. Import yours so output looks like your product.</span>
-      </header>
-      <div id="home-systems" class="home-systems"></div>
+    <section class="home-lib">
+      <div class="lib-bar">
+        <div class="lib-tabs" role="tablist" aria-label="Library">
+          <button role="tab" id="lib-tab-projects" class="lib-tab active" aria-selected="true" data-lib="projects">Projects</button>
+          <button role="tab" id="lib-tab-systems" class="lib-tab" aria-selected="false" data-lib="systems">Design systems</button>
+        </div>
+        <span class="home-spacer"></span>
+        <label class="lib-search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="lib-search" type="search" placeholder="Search" aria-label="Search projects"></label>
+        <div class="lib-view" role="radiogroup" aria-label="Layout">
+          <button id="lib-grid" class="icon-btn on" role="radio" aria-checked="true" title="Grid" aria-label="Grid"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
+          <button id="lib-list" class="icon-btn" role="radio" aria-checked="false" title="List" aria-label="List"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+        </div>
+      </div>
+      <div id="lib-projects" class="lib-panel">
+        <div id="home-projects" class="home-projects"></div>
+      </div>
+      <div id="lib-systems" class="lib-panel" hidden>
+        <div id="home-systems" class="home-systems"></div>
+      </div>
     </section>
   </main>
 
   <main id="workspace">
-    <!-- ── Conversational rail ─────────────────────────────── -->
+    <!-- ── Conversation rail ─────────────────────────────── -->
     <aside id="rail">
-      <div class="rail-tabs" role="tablist" aria-label="Rail sections">
-        <button role="tab" id="tab-assistant" class="rail-tab active" aria-selected="true">Assistant</button>
-        <button role="tab" id="tab-history" class="rail-tab" aria-selected="false">History</button>
-        <button role="tab" id="tab-assets" class="rail-tab" aria-selected="false">Assets</button>
+      <div class="rail-head">
+        <a href="#/" id="btn-home" class="icon-btn" title="All projects" aria-label="All projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></a>
+        <div class="rail-tabs" role="tablist" aria-label="Rail sections">
+          <button role="tab" id="tab-assistant" class="rail-tab active" aria-selected="true">Chat</button>
+          <button role="tab" id="tab-history" class="rail-tab" aria-selected="false">History</button>
+          <button role="tab" id="tab-assets" class="rail-tab" aria-selected="false">Assets</button>
+        </div>
       </div>
 
-      <!-- Assistant -->
       <div id="panel-assistant" class="rail-panel" role="tabpanel">
         <div id="chat-log"></div>
         <div id="suggestions" class="hidden">
-          <span class="suggest-label">Suggested next steps</span>
+          <span class="suggest-label">Next steps</span>
           <div id="suggestion-list"></div>
         </div>
-        <div id="composer">
+        <div id="composer" class="composer-card">
           <div id="clarify" class="hidden" hidden></div>
           <div id="attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
           <textarea id="composer-input" rows="3" aria-label="Describe what you want to create"
-        placeholder="Describe what you want to create, or drop in a screenshot, logo or document…"></textarea>
+            placeholder="Describe what you want to create…"></textarea>
           <div id="axes-bar" class="axes-bar hidden" aria-label="Palette, type and tint">
             <label class="axis"><span>Palette</span>
               <select id="pick-palette"><option value="">direction default</option></select>
@@ -138,57 +119,89 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
           </div>
           <div id="composer-bar">
             <span id="context-chip" class="chip hidden"></span>
-            <button id="btn-attach" class="ghost" title="Attach images (reference screenshots, logos, photos) or documents (DOCX, PPTX, XLSX, TXT, MD, CSV)">Attach</button>
+            <button id="btn-attach" class="icon-btn boxed" title="Attach images (screenshots, logos, photos) or documents (DOCX, PPTX, XLSX, TXT, MD, CSV)" aria-label="Attach files"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
             <input id="attach-input" type="file" multiple hidden
               accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.html,.htm,.css,.xml,.yaml,.yml">
-            <button id="btn-style" class="ghost" aria-expanded="false" aria-controls="axes-bar" title="Palette, type pairing and tint">Style</button>
-            <button id="btn-variants" class="ghost" title="Generate 3 different takes to compare" aria-pressed="false">3 takes</button>
-            <span class="hint">Enter to send</span>
-            <button id="btn-send" class="primary">Send</button>
+            <button id="btn-style" class="icon-btn boxed" aria-expanded="false" aria-controls="axes-bar" title="Palette, type pairing and tint" aria-label="Style"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></button>
+            <button id="btn-variants" class="icon-btn boxed" title="Generate 3 different takes to compare" aria-pressed="false" aria-label="Three takes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="7" height="12" rx="1.5"/><rect x="14" y="6" width="7" height="12" rx="1.5"/></svg></button>
+            <label class="ds-select" title="Design system for this project"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>
+              <select id="design-system" aria-label="Design system"></select>
+            </label>
+            <button id="btn-new-system" class="icon-btn" title="Create or import a design system" aria-label="New design system"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button id="btn-send" class="send-btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>Send</span></button>
           </div>
         </div>
       </div>
 
-      <!-- History -->
       <div id="panel-history" class="rail-panel hidden" role="tabpanel">
         <div id="history-list"></div>
       </div>
 
-      <!-- Assets -->
       <div id="panel-assets" class="rail-panel hidden" role="tabpanel">
         <div id="assets-body"></div>
       </div>
     </aside>
 
-    <!-- ── Canvas workspace ────────────────────────────────── -->
+    <!-- ── Canvas ────────────────────────────────── -->
     <section id="canvas-panel">
-      <div id="canvas-toolbar">
-        <div class="tool-group">
-          <button id="mode-view" class="tool active" title="Interact with the design">View</button>
-          <button id="mode-select" class="tool" title="Click an element to comment">Comment</button>
-          <button id="mode-edit" class="tool" title="Edit text directly on the canvas">Edit text</button>
-          <button id="mode-arrange" class="tool" title="Move, resize and align elements by hand">Arrange</button>
-          <button id="btn-props" class="tool" title="Edit the page's fields without regenerating">Props</button>
-          <button id="btn-sliders" class="tool" title="Sliders for this design">Tune</button>
+      <div id="filebar">
+        <button id="mode-code" class="file-tab files" title="The HTML source of this screen" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg><span>Source</span></button>
+        <input id="project-name" title="Project name" value="Untitled design" aria-label="Project name">
+        <div id="filmstrip" role="tablist" aria-label="Screens"></div>
+        <span class="home-spacer"></span>
+        <div id="filebar-right"></div>
+        <div class="menu-wrap">
+          <button id="btn-export" class="export-btn" aria-haspopup="menu" aria-expanded="false">Export</button>
+          <div id="export-menu" class="menu hidden" role="menu">
+            <button role="menuitem" data-export="html"><strong>HTML</strong><span>One standalone file, opens anywhere</span></button>
+            <button role="menuitem" data-export="pdf"><strong>PDF</strong><span>Slides one per page, pages as they look on screen</span></button>
+            <button role="menuitem" data-export="pptx"><strong>PowerPoint</strong><span>Every screen as slides, text stays editable</span></button>
+            <button role="menuitem" data-export="zip"><strong>Folder (ZIP)</strong><span>One HTML file per screen, images as files, HANDOFF.md</span></button>
+            <button role="menuitem" data-export="handoff"><strong>Handoff notes</strong><span>HANDOFF.md: tokens, contrast, type, fields, gate report</span></button>
+          </div>
         </div>
-        <div id="device-switch" role="radiogroup" aria-label="Preview device" title="Preview width">
-          <button id="device-desktop" class="tool active" aria-checked="true" title="Desktop (full width)">Desktop</button>
-          <button id="device-tablet" class="tool" aria-checked="false" title="Tablet (768px)">Tablet</button>
-          <button id="device-mobile" class="tool" aria-checked="false" title="Mobile (390px)">Mobile</button>
-        </div>
-        <div id="variant-switch" class="tool-group hidden" role="group" aria-label="Compare variants"></div>
-        <span id="gate-status" class="gate-status" title="Drafthouse gate: static + rendered checks"></span>
       </div>
 
-      <div id="canvas-stage" class="canvas-dot-grid">
-        <div id="filmstrip" class="hidden" role="tablist" aria-label="Artboards"></div>
+      <div id="canvas-toolbar">
+        <button id="btn-reload" class="icon-btn" title="Reload the preview" aria-label="Reload the preview"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg></button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button id="btn-undo" class="icon-btn" title="Back to the previous version" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+        <button id="btn-redo" class="icon-btn" title="Forward again" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+        <span id="version-badge" class="mono-badge hidden">v1</span>
+        <button id="mode-canvas" class="hidden" tabindex="-1" aria-hidden="true"></button>
+        <div id="variant-switch" class="tool-group hidden" role="group" aria-label="Compare variants"></div>
+        <span class="home-spacer"></span>
+        <button id="btn-sliders" class="tweaks-toggle" role="switch" aria-checked="false" title="Sliders for this design"><span>Tweaks</span><i aria-hidden="true"></i></button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <div class="tool-group">
+          <button id="mode-view" class="tool active" title="Use the design like a visitor"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 7 17 2.5-7.5L21 10z"/></svg><span>View</span></button>
+          <button id="mode-select" class="tool" title="Click an element to comment on it"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Comment</span></button>
+          <button id="mode-edit" class="tool" title="Edit text directly on the canvas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span>Edit</span></button>
+          <button id="mode-arrange" class="tool" title="Move, resize and align elements by hand"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>Arrange</span></button>
+          <button id="btn-props" class="tool" title="Edit the page's fields without regenerating"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1.5"/><rect x="3" y="14" width="11" height="5" rx="1.5"/></svg><span>Fields</span></button>
+        </div>
+        <div id="device-switch" class="tool-group" role="radiogroup" aria-label="Preview device">
+          <button id="device-desktop" class="tool icon-only active" aria-checked="true" title="Desktop (full width)" aria-label="Desktop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></button>
+          <button id="device-tablet" class="tool icon-only" aria-checked="false" title="Tablet (768px)" aria-label="Tablet"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg></button>
+          <button id="device-mobile" class="tool icon-only" aria-checked="false" title="Mobile (390px)" aria-label="Mobile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></button>
+        </div>
+        <div id="zoom" class="tool-group" role="group" aria-label="Zoom">
+          <button id="zoom-out" class="tool icon-only" title="Zoom out" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button id="zoom-level" class="tool zoom-level" title="Fit to the canvas">100%</button>
+          <button id="zoom-in" class="tool icon-only" title="Zoom in" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <button id="btn-present" class="tool present" title="Present full screen (Esc to leave)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg><span>Present</span></button>
+      </div>
+
+      <div id="canvas-stage">
         <div id="code-view" class="hidden"><pre id="code-pre" tabindex="0"></pre></div>
         <div id="canvas-frame-wrap">
           <iframe id="canvas" sandbox="allow-scripts" title="Design canvas"></iframe>
         </div>
+        <span id="gate-status" class="gate-status" title="Drafthouse gate: static + rendered checks"></span>
         <div id="empty-state">
           <h2 id="empty-title">Nothing on the canvas yet</h2>
-          <p id="empty-body">Describe what you want in the Assistant. The design streams in here as it is written, then gets checked before it settles.</p>
+          <p id="empty-body">Describe what you want in the chat. The design streams in here as it is written, then gets checked before it settles.</p>
         </div>
       </div>
 
@@ -214,8 +227,8 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
         <span class="arrange-hint">Drag to move, handles to resize. Shift locks the axis, Alt turns off snapping, arrows nudge, Tab selects the parent.</span>
       </div>
 
-      <div id="sliders" class="popover hidden">
-        <div class="tune-head"><span>This design</span><span id="knob-source" class="props-note"></span></div>
+      <div id="sliders" class="popover hidden" aria-label="Tweaks">
+        <div class="tweaks-title">Tweaks <span id="knob-source" class="props-note"></span></div>
         <div id="knob-fields"></div>
         <div class="tune-head"><span>Whole page</span></div>
         <label>Text size <input type="range" id="sl-font" min="70" max="140" value="100"><span id="sl-font-v">100%</span></label>
@@ -237,57 +250,66 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
   </main>
 
   <!-- First-run setup: harness/runtime detection or manual API -->
+  <div id="present" class="hidden" role="dialog" aria-label="Presentation">
+    <iframe id="present-frame" sandbox="allow-scripts" title="Presentation"></iframe>
+    <button id="present-close" class="present-close" title="Leave (Esc)">Esc to leave</button>
+  </div>
+
   <div id="setup-overlay" class="hidden" role="dialog" aria-label="Studio setup">
     <aside class="setup-side">
       <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
-      <h2>An open design studio for any model.</h2>
+      <h2>A design canvas for your agent.</h2>
       <ol class="setup-steps">
-        <li class="on"><strong>Connect a model</strong><span>Any OpenAI-compatible endpoint, or an agent CLI you already use.</span></li>
+        <li class="on"><strong>Pick who does the work</strong><span>An agent harness on this machine, or your own API key.</span></li>
         <li><strong>Describe what you want</strong><span>Add screenshots, a logo or a brief. Short questions fill the gaps.</span></li>
         <li><strong>Refine and export</strong><span>Chat, comment, edit, arrange. Then HTML, PDF, PowerPoint or a folder.</span></li>
       </ol>
-      <p class="setup-foot">Keys stay on this machine. The browser never sees them.</p>
+      <p class="setup-foot">Harnesses run with their own login. Keys stay on this machine; the browser never sees them.</p>
     </aside>
     <div id="setup-card">
       <div class="setup-brand">Step 1 of 3</div>
-      <h1>How should the studio reach a model?</h1>
-      <p class="setup-sub">You can change this any time in Settings. Nothing here is tied to one vendor.</p>
 
       <div id="setup-mode" class="setup-step">
-        <button class="setup-choice" data-mode="detect">
-          <strong>Detected on this machine</strong>
-          <span>Scan for local harnesses and runtimes — Hermes, Ollama, LM Studio, vLLM…</span>
+        <h1>Who should do the design work?</h1>
+        <p class="setup-sub">You can switch any time in Settings.</p>
+        <button class="setup-choice primary-choice" data-mode="harness">
+          <span class="choice-tag">Recommended</span>
+          <strong>An agent harness on this machine</strong>
+          <span>Hermes, Pantheon, Claude Code, Codex, OpenCode… The studio finds what is installed and hands each brief to the one you pick.</span>
         </button>
-        <button class="setup-choice" data-mode="api">
-          <strong>Connect an API</strong>
-          <span>Any OpenAI-compatible endpoint: base URL, key, pick a model.</span>
+        <button class="setup-choice" data-mode="byok">
+          <strong>Bring your own key</strong>
+          <span>Any OpenAI-compatible endpoint: OpenRouter, OpenAI, a gateway, or a local Ollama or LM Studio.</span>
         </button>
       </div>
 
-      <div id="setup-detect" class="setup-step hidden">
-        <div class="setup-step-title">Scanning this machine…</div>
-        <div id="detect-endpoints" class="detect-list"></div>
-        <div id="detect-harness-wrap" class="hidden">
-          <div class="setup-step-title" style="margin-top:18px">Agent harnesses installed</div>
-          <div id="detect-harnesses" class="detect-list"></div>
-        </div>
+      <div id="setup-harness" class="setup-step hidden">
+        <h1>Pick a harness</h1>
+        <p class="setup-sub">Found on this machine. The studio runs the one you choose in a throwaway folder, so it can never touch studio files.</p>
+        <div id="harness-list" class="harness-list" role="radiogroup" aria-label="Agent harnesses"><div class="detect-scanning">Looking for installed harnesses…</div></div>
+        <details id="harness-other" class="harness-other hidden"><summary>Other tools with an MCP config</summary><div id="harness-other-list"></div></details>
+        <div id="harness-detail" class="harness-detail hidden"></div>
         <div class="setup-actions">
-          <button id="detect-rescan" class="ghost">Rescan</button>
-          <button id="detect-back" class="ghost">Back</button>
+          <button id="harness-rescan" class="ghost">Scan again</button>
+          <button id="harness-back" class="ghost">Back</button>
+          <button id="harness-use" class="primary" disabled>Use this harness</button>
         </div>
       </div>
 
       <div id="setup-api" class="setup-step hidden">
-        <div class="setup-step-title">Connect an OpenAI-compatible API</div>
-        <label>Base URL <input id="su-base" placeholder="https://api.openai.com/v1"></label>
-        <label>API key <input id="su-key" type="password" placeholder="sk-…"></label>
+        <h1>Bring your own key</h1>
+        <p class="setup-sub">Anything that speaks the OpenAI chat API. Keys are stored in data/config.json with owner-only permissions.</p>
+        <div id="byok-presets" class="byok-presets" aria-label="Presets"></div>
+        <div id="byok-detected" class="byok-detected hidden"></div>
+        <label>Base URL <input id="su-base" placeholder="https://openrouter.ai/api/v1"></label>
+        <label>API key <input id="su-key" type="password" placeholder="sk-…" autocomplete="off"></label>
         <button id="su-fetch" class="ghost">Fetch models</button>
         <div id="su-models" class="hidden">
           <label>Main model <select id="su-model"></select></label>
-          <label>Self-review model (vision, optional)
+          <label>Review model (can see images, optional)
             <select id="su-review">
-              <option value="">None — HTML-only review</option>
-              <option value="__main__">Same as main model</option>
+              <option value="">None: review the HTML only</option>
+              <option value="__main__">Same as the main model</option>
             </select>
           </label>
         </div>
@@ -298,7 +320,9 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
       </div>
 
       <div id="setup-done" class="setup-step hidden">
-        <div class="setup-done-line">✓ Ready — <span id="done-model"></span></div>
+        <h1>Ready.</h1>
+        <p class="setup-done-line"><span id="done-model"></span></p>
+        <p id="done-note" class="setup-sub"></p>
         <button id="setup-start" class="primary">Start designing</button>
       </div>
     </div>
