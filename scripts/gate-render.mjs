@@ -170,9 +170,9 @@ try {
 
   // Two widths: design requirements say 360–1600. Desktop alone misses the
   // narrow layouts where gutters and stacking actually break.
-  const result = await probe(1280);
-  const narrow = await probe(900);
-  const mobile = await probe(390);
+  // Three widths in parallel: they share one browser, and serialising them made
+  // the whole gate outrun its own timeout on slower machines.
+  const [result, narrow, mobile] = await Promise.all([probe(1280), probe(900), probe(390)]);
 
   await browser.close();
 

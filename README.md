@@ -158,6 +158,7 @@ colour, type, ornament, content, layout — plus `wire` for wireframe-only check
 | `mobile-app` | phone-frame screens, native patterns, 44px targets |
 | `dashboard` | data-dense metrics, tables, charts |
 | `wireframe` | greyscale structure, labelled boxes, no brand yet |
+| `design-system` | token sheet, type scale, components with states, rules |
 | `slides` | 1920×1080 frames, one idea per slide |
 | `one-pager` | single printable page: proposal, flyer, fact sheet |
 | `social` | fixed-canvas marketing asset |
@@ -167,6 +168,17 @@ drift from and no pairing to respect — and gains three checks of its own: `wir
 (any hue means the structure decision leaked into styling), `wire-imagery` (photos and
 illustrations hide unresolved layout) and `wire-unlabelled` (every box must say what it
 will hold).
+
+A design system keeps the full gate (it is a brand artifact) but exempts `tell-cards` and
+`tell-pill`, because specimens are legitimately card- and pill-shaped. It adds
+`ds-states` (default/hover/focus/disabled must all be shown), `ds-values` (hex values
+printed next to role names, not just swatches) and `ds-contrast` (every printed ratio must
+match a real colour pair on the page). The ratios themselves are computed from the active
+palette and handed to the model as facts, so the sheet cannot estimate them.
+
+A render that fails or times out is reported as `P1 render-unverified` rather than being
+dropped: without layout evidence the artifact is not clean, and silence there is how a
+sideways-scrolling page ships as a pass.
 
 ```bash
 npm run test:all      # tells ledger, profiles, token AA

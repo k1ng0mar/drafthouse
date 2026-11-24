@@ -38,6 +38,7 @@ const SLOPPY_WIRE = page(`
 const WEBSITE_WITH_TELLS = page('<p class="eyebrow">Field notes</p><h1>A real headline</h1>',
   '.eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }');
 
+
 const cases = [
   {
     name: 'wireframe: eyebrow class is scaffolding, not a tell',
@@ -68,6 +69,49 @@ const cases = [
     absent: [],
   },
 ];
+
+// Design system: specimens are card- and pill-shaped by definition, so those two
+// tells are exempt; state coverage, printed values and real ratios are not.
+const DS_GOOD = page(`
+  <h1>Colour tokens</h1>
+  <div class="card">--text: #111111 on --bg: #ffffff · 18.9:1</div>
+  <div class="card">--accent: #b4462a on --bg: #ffffff · 4.6:1</div>
+  <div class="card">--muted: #5a5a5a on --bg: #ffffff · 7.1:1</div>
+  <div class="card">--border: #d4d4d4 on --bg: #ffffff · 1.5:1</div>
+  <div class="card">--surface: #f4f4f4 on --bg: #ffffff · 1.1:1</div>
+  <div class="card">--ink-soft: #333333 on --bg: #ffffff · 12.6:1</div>
+  <p class="eyebrow">Kicker specimen</p>
+  <span class="pill">token</span><span class="pill">role</span><span class="pill">value</span>
+  <button>Default</button><button disabled>Disabled</button>
+`, `
+  .card { border: 1px solid #d4d4d4; padding: 12px; }
+  .pill { border-radius: 999px; border: 1px solid #d4d4d4; padding: 2px 8px; text-transform: uppercase; font-size: 11px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
+  button:hover { background: #eee; }
+  button:focus-visible { outline: 2px solid #111; }
+`);
+
+const DS_BAD = page(`
+  <h1>Colour tokens</h1>
+  <div class="swatch">Text</div><div class="swatch">Accent</div>
+  <p>All colours are accessible. Text on background is 9.9:1.</p>
+`);
+
+cases.push({
+  name: 'design system: card/pill specimens are exempt from the ornament tells',
+  html: DS_GOOD,
+  type: 'design-system',
+  present: [],
+  absent: ['tell-cards', 'tell-pill', 'tell-eyebrow'],
+});
+cases.push({
+  name: 'design system: missing states and invented ratios are caught',
+  html: DS_BAD,
+  type: 'design-system',
+  present: ['ds-states', 'ds-values', 'ds-contrast'],
+  absent: [],
+});
+
 
 let fails = 0;
 for (const c of cases) {
