@@ -1,9 +1,10 @@
 import { createRequire } from 'module';
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
-const { chromium } = require('/home/ubuntu/gdrive/Vault/projects/Drafthouse/studio/node_modules/playwright-core');
-
-const ROOT = '/home/ubuntu/gdrive/Vault/projects/Drafthouse/studio';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { chromium } = require(path.join(ROOT, 'node_modules/playwright-core'));
 const ID = 'be2a0a0b122e';
 
 // ── 1. give the stored artifact a props schema + bindings ────────────────────
