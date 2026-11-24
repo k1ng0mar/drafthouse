@@ -167,7 +167,7 @@ const routes = [
     // The known list below is only a naming/notes overlay for friends we
     // recognize — anything else shows up as "discovered".
     const HARNESS_DEFS = {
-      hermes: { name: 'Hermes', bin: 'hermes', dir: '.hermes', note: 'Agent binary. The router service (if running) is listed separately under model endpoints.' },
+      hermes: { name: 'Hermes', bin: 'hermes', dir: '.hermes', note: '' },
       pantheon: { name: 'Pantheon', bin: 'pantheon', dir: '.pantheon', note: 'Its gateway speaks OpenAI-compatible on :18789 — see model endpoints (needs its gateway key).' },
       opencode: { name: 'OpenCode', bin: 'opencode', dir: '.config/opencode', note: 'Its config may reference model endpoints — any found are listed separately below, on their own merits.' },
       codex: { name: 'Codex', bin: 'codex', dir: '.codex', note: 'ChatGPT OAuth — no direct API.' },
@@ -320,7 +320,6 @@ const routes = [
 
     // --- model endpoints: ports + env keys + harness configs ---
     const candidates = [
-      { id: 'hermes', name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
       { id: 'pantheon-gateway', name: 'Pantheon gateway', baseUrl: 'http://127.0.0.1:18789/v1' },
       { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
       { id: 'lmstudio', name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
@@ -366,7 +365,6 @@ const routes = [
   ['POST /api/setup/accept', async (req, res) => {
     const body = await readBody(req);
     const candidates = {
-      hermes: { name: 'Hermes router', baseUrl: 'http://127.0.0.1:8015/v1', envKey: 'HERMES_CUSTOM_LLM_ROUTER_API_KEY' },
       'pantheon-gateway': { name: 'Pantheon gateway', baseUrl: 'http://127.0.0.1:18789/v1' },
       ollama: { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
       lmstudio: { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },

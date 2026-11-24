@@ -3,8 +3,9 @@
  *   1. An agent harness found on this machine (the main path): the studio hands
  *      each brief to that CLI, which works with its own login and tools.
  *   2. Bring your own key: any OpenAI-compatible endpoint.
- * A harness that also exposes a model endpoint (Hermes router, Pantheon
- * gateway) is used for the quick passes too: gate fixes and design review. */
+ * Fix rounds and the design review are quick model calls, not agent work.
+ * They use a model endpoint: the harness's own when it has one (the Pantheon
+ * gateway), otherwise any endpoint the user picks here. */
 
 /* global $, api, state, updateBadge, addMsg, esc */
 
@@ -36,8 +37,8 @@ document.querySelectorAll('.setup-choice').forEach((btn) => {
 
 /* ---------- harness path ---------- */
 
-// A harness and the endpoint it serves, when it has one.
-const HARNESS_ENDPOINT = { hermes: 'hermes', pantheon: 'pantheon-gateway' };
+// A harness and the model endpoint it serves itself, when it has one.
+const HARNESS_ENDPOINT = { pantheon: 'pantheon-gateway' };
 // Leftovers from updates and renamed binaries are not harnesses.
 const JUNK = /^\.|\.(old|broken|bak|update)|update-[A-Za-z0-9]+$/i;
 
@@ -124,7 +125,7 @@ function pickHarness(h, a, ep, card) {
   const p = document.createElement('p');
   p.className = 'harness-explain';
   p.textContent = runs
-    ? `Each brief goes to ${h.name} (${a.bin || h.id}) with its own login. ${h.note || ''}`.trim()
+    ? `Each brief goes to ${h.name} (${a.bin || h.id}) with its own login.${h.note ? ' ' + h.note : ''}`
     : ep ? `${h.name} is connected through its model endpoint at ${ep.baseUrl}.` : `The studio can't run ${h.name} itself yet. ${h.name} can still drive the studio over MCP with the wiring below.`;
   d.appendChild(p);
   if (h.warning) {
@@ -145,6 +146,25 @@ function pickHarness(h, a, ep, card) {
     }
     d.appendChild(row);
   }
+  // No endpoint of its own: let the user choose one for the quick passes.
+  if (!ep && runs) {
+    const ready = (setup.data.endpoints || []).filter((e) => e.status === 'ok' && !Object.values(HARNESS_ENDPOINT).includes(e.id));
+    const cfg = state.config || {};
+    const current = (cfg.providers || []).find((x) => x.id === cfg.active);
+    const row = document.createElement('label');
+    row.className = 'harness-endpoint quick';
+    const txt = document.createElement('span');
+    txt.textContent = 'Model for the quick passes (fix rounds and design review):';
+    const sel = document.createElement('select');
+    sel.id = 'harness-quick';
+    const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+    if (current) opt('keep', `Keep ${current.name} · ${current.model}`);
+    for (const e of ready) opt(e.id, `${e.name} · ${e.baseUrl.replace(/^https?:\/\//, '')}`);
+    // "None" only when nothing is saved: never delete a key from this screen.
+    if (!current) opt('none', 'None: skip the quick passes');
+    row.append(txt, sel);
+    d.appendChild(row);
+  }
   const mcp = document.createElement('details');
   mcp.className = 'harness-mcp';
   mcp.innerHTML = '<summary>Or let the harness drive the studio (MCP)</summary><pre></pre><button type="button" class="ghost">Copy</button>';
@@ -163,7 +183,18 @@ $('harness-use').addEventListener('click', async () => {
   btn.disabled = true;
   try {
     let note = '';
+    let quickName = null;
     const useEp = ep && (ep.status === 'ok' ? ($('harness-use-endpoint') || {}).checked : ($('harness-endpoint-key') || {}).value);
+    const quick = !ep && $('harness-quick') ? $('harness-quick').value : null;
+    if (quick && quick !== 'keep' && quick !== 'none') {
+      const qe = (setup.data.endpoints || []).find((e) => e.id === quick);
+      state.config = await api('/api/setup/accept', { id: qe.id, baseUrl: qe.baseUrl, name: qe.name, model: (qe.models && qe.models[0]) || undefined });
+      quickName = qe.name;
+    } else if (quick === 'keep') {
+      const cfg = state.config || {};
+      const cur = (cfg.providers || []).find((x) => x.id === cfg.active);
+      quickName = cur ? cur.name : null;
+    }
     if (useEp) {
       state.config = await api('/api/setup/accept', {
         id: ep.id, baseUrl: ep.baseUrl, name: ep.name,
@@ -173,7 +204,8 @@ $('harness-use').addEventListener('click', async () => {
     }
     if (a && a.available) {
       state.config = await api('/api/config', { driver: h.id });
-      note = useEp ? `Briefs go to ${h.name}. Fix rounds and the design review use ${ep.name}.` : `Briefs go to ${h.name}. Without a model endpoint, fix rounds and the design review are skipped; add a key in Settings to turn them on.`;
+      const via = useEp ? ep.name : quickName;
+      note = via ? `Briefs go to ${h.name}. Fix rounds and the design review use ${via}.` : `Briefs go to ${h.name}. Without a model endpoint, fix rounds and the design review are skipped; add one in Settings to turn them on.`;
     } else {
       state.config = await api('/api/config', { driver: null });
       note = `Everything runs through ${ep.name}.`;
