@@ -145,6 +145,24 @@ system drops below WCAG AA on text/background pairs.
 | `GET /api/setup/detect`, `POST /api/setup/accept` | first-run detection / accept |
 | `GET /api/adapters` | installed harness adapters (cached 120s) |
 
+## Browser tests
+
+```bash
+node scripts/e2e-ui.mjs                 # full suite against PORT 7749
+node scripts/e2e-ui.mjs --only=theme    # one test by name substring
+DH_PROJECT=<project id> node scripts/e2e-ui.mjs
+```
+
+Eleven checks run in real Chromium: boot and console cleanliness, the palette/pairing
+pickers and licence label, tint scrubbing, all four themes (including persistence across
+reload), the device frame widths, the artboard filmstrip, the studio's own contrast,
+keyboard focus rings, horizontal overflow at 1280/1024/768, CSS-variable resolution, and
+an artifact rendered at 1280 and 390.
+
+Every step saves a screenshot and the run writes `summary.json` to
+`shots/tests/<timestamp>/`. `shots/` is git-ignored, so runs stay local — prune with
+`ls -1dt shots/tests/*/ | tail -n +3 | xargs rm -rf`.
+
 ## Status
 
 v2.0 — interview-first flow, artifact types + variants, streaming generation,

@@ -110,7 +110,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 /* ── top bar ─────────────────────────────────────────────── */
 #topbar {
-  display: flex; align-items: center; gap: var(--g-md);
+  display: flex; align-items: center; gap: var(--g-md); flex-wrap: wrap; row-gap: 6px;
   padding: 10px var(--g-xl); background: var(--surface-low);
   border-bottom: 1px solid var(--outline-var);
 }
@@ -145,7 +145,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .mode-tab { padding: 4px 12px; border-radius: var(--r-sm); font-size: 13px; color: var(--on-surface-var); }
 .mode-tab.active { background: var(--bg); color: var(--on-surface); font-weight: 600; box-shadow: 0 1px 2px rgba(55,49,47,.12); }
 
-.top-controls { margin-left: auto; display: flex; align-items: center; gap: var(--g-sm); }
+.top-controls { margin-left: auto; display: flex; align-items: center; gap: var(--g-sm); flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .field { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--on-surface-var); }
 .field select {
   font: inherit; font-size: 13px; color: var(--on-surface);
@@ -308,12 +308,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* Design axes: colour and type are chosen independently of the direction. */
 .axes-bar { display: flex; align-items: center; gap: var(--g-md); margin-top: var(--g-sm); flex-wrap: wrap; }
 .axes-bar .axis { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11.5px; color: var(--on-surface-var); text-transform: uppercase; letter-spacing: .04em; }
-.axes-bar select { font-family: var(--font-body); font-size: 12.5px; text-transform: none; letter-spacing: 0; color: var(--on-surface); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; max-width: 210px; }
-.axes-bar select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.axes-bar select { font-family: var(--font-body); font-size: 12.5px; text-transform: none; letter-spacing: 0; color: var(--on-surface); background: var(--bg); border: 1px solid var(--outline-var); border-radius: 6px; padding: 4px 7px; max-width: 210px; }
+.axes-bar select:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 1px; }
 .axis-license { font-family: var(--font-mono); font-size: 10.5px; color: var(--on-surface-var); opacity: .75; margin-left: auto; }
 .axes-bar .tint { gap: 8px; }
-.axes-bar input[type="range"] { width: 74px; accent-color: var(--accent); }
-.tint-swatch { width: 26px; height: 16px; border-radius: 4px; border: 1px solid var(--border); display: inline-block; background: var(--bg); }
+.axes-bar input[type="range"] { width: 74px; accent-color: var(--tertiary); }
+.tint-swatch { width: 26px; height: 16px; border-radius: 4px; border: 1px solid var(--outline-var); display: inline-block; background: var(--bg); }
 #composer-bar .hint { font-family: var(--font-mono); font-size: 12px; color: var(--on-surface-var); }
 #composer-bar button { margin-left: auto; }
 .chip {

@@ -172,17 +172,18 @@ try {
   // narrow layouts where gutters and stacking actually break.
   const result = await probe(1280);
   const narrow = await probe(900);
+  const mobile = await probe(390);
 
   await browser.close();
 
-  const emit = (r, width) => {
+  const emit = (r, width, kinds = { contrast: true }) => {
     const at = width === 1280 ? '' : ` (at ${width}px)`;
     if (r.words != null && r.words < 25) {
       add('P0', 'render-empty', `Only ${r.words} words of visible text render. The page is empty — check for an unclosed <style>/<script> or content that never made it into the document.`);
       return;
     }
     if (r.overflowX) add('P0', 'render-overflow-x', `Page scrolls sideways${at}. Something is wider than the viewport.`);
-    for (const c of r.lowContrast.slice(0, width === 1280 ? 6 : 3)) {
+    for (const c of (kinds.contrast ? r.lowContrast : []).slice(0, width === 1280 ? 6 : 3)) {
       const fix = c.fg && c.bg ? ` Colour pair: text ${c.fg} on ${c.bg}.` : '';
       const where = c.sel ? ` Element: ${c.sel}.` : '';
       add(c.ratio < c.need - 1 ? 'P0' : 'P1', 'render-contrast',
@@ -210,6 +211,9 @@ try {
 
   emit(result, 1280);
   emit(narrow, 900);
+  // Mobile is where clipping and sideways scroll actually bite. Contrast is
+  // unchanged from desktop, so this pass only looks at geometry.
+  emit(mobile, 390, { contrast: false });
 
   console.log(JSON.stringify({ ok: true, findings, ground: result.ground }));
 } catch (e) {
