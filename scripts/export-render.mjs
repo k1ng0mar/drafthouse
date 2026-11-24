@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { findPlaywright, findChrome } from './pw.mjs';
+import { findPlaywright, findChrome, launchArgs, lockDown } from './pw.mjs';
 
 const SLIDE_W = 1920;
 const SLIDE_H = 1080;
@@ -28,10 +28,11 @@ if (!pw) out({ ok: false, why: 'playwright-core is not installed. Run npm instal
 
 let browser;
 try {
-  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: ['--no-sandbox'] });
+  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: launchArgs() });
   const isSlides = job.mode === 'slides' || job.type === 'slides';
   const width = isSlides ? SLIDE_W : job.type === 'mobile-app' ? 430 : 1280;
   const page = await browser.newPage({ viewport: { width, height: isSlides ? SLIDE_H : 900 }, deviceScaleFactor: 1 });
+  await lockDown(page);
   await page.setContent(job.html, { waitUntil: 'load', timeout: 30000 });
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.waitForTimeout(300);
@@ -137,17 +138,21 @@ try {
         if (r.bottom < frame.top || r.top > frame.top + frame.height) continue;
         // Runs: each text node with its parent's style, so bold words stay bold.
         const runs = [];
-        const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        // Elements too, so a <br> becomes a line break in the text box.
+        const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         while (tw.nextNode()) {
           const t = tw.currentNode;
+          if (t.nodeType === 1) {
+            if (t.tagName === 'BR' && runs.length) runs[runs.length - 1].text += '\n';
+            continue;
+          }
           const p = t.parentElement;
           if (!p || !t.textContent.trim() && !/\s/.test(t.textContent)) continue;
           const ps = getComputedStyle(p);
-          if (ps.display === 'none' || ps.visibility === 'hidden') continue;
+          if (ps.display === 'none' || ps.visibility === 'hidden' || Number(ps.opacity) === 0) continue;
           let s = t.textContent.replace(/\s+/g, ' ');
           if (ps.textTransform === 'uppercase') s = s.toUpperCase();
           else if (ps.textTransform === 'lowercase') s = s.toLowerCase();
-          if (p.tagName === 'BR') s = '\n';
           const size = parseFloat(ps.fontSize) * sy;
           runs.push({
             text: s, size,

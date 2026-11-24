@@ -41,7 +41,8 @@ for (const p of palettes.list()) {
     if (r != null && r < 4.5) { bad++; console.log(`FAIL palette/${p.id} ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${r.toFixed(2)}`); }
   }
   // A focus ring that equals the button is not a ring.
-  if (t.focusRing === t.primary && gate.contrast(t.focusRing, t.background) < 4) {
+  // A ring identical to the control it outlines is not a ring, whatever its contrast.
+  if (String(t.focusRing).toLowerCase() === String(t.primary).toLowerCase()) {
     bad++; console.log(`FAIL palette/${p.id} focusRing duplicates primary (${t.focusRing})`);
   }
 }

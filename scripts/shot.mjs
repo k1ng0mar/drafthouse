@@ -10,9 +10,7 @@
  *   3. the web-designer skill folder, if present
  */
 import fs from 'node:fs';
-import path from 'node:path';
-import { findPlaywright, findChrome as findChromePath } from './pw.mjs';
-import os from 'node:os';
+import { findPlaywright, findChrome as findChromePath, launchArgs, lockDown } from './pw.mjs';
 
 const file = process.argv[2];
 const out = process.argv[3] || 'shot.png';
@@ -24,11 +22,12 @@ try {
   const pw = findPlaywright();
   if (!pw) { console.error('playwright-core not found'); process.exit(2); }
   const html = fs.readFileSync(file, 'utf8');
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath() });
+  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath(), args: launchArgs() });
   const page = await browser.newPage({ viewport: { width, height } });
+  await lockDown(page);
   await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
   await page.waitForTimeout(500); // fonts / layout settle
-  // Full page if it scrolls, else the viewport — the critic wants the whole look.
+  // The whole page: the critic judges the full scroll, not just the first screen.
   await page.screenshot({ path: out, fullPage: true });
   await browser.close();
   console.log(out);

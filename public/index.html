@@ -99,7 +99,6 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
           <div id="suggestion-list"></div>
         </div>
         <div id="composer" class="composer-card">
-          <div id="clarify" class="hidden" hidden></div>
           <div id="attach-tray" class="attach-tray hidden" aria-label="Attached files"></div>
           <textarea id="composer-input" rows="3" aria-label="Describe what you want to create"
             placeholder="Describe what you want to create…"></textarea>
@@ -118,7 +117,6 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
             <span id="axis-license" class="axis-license"></span>
           </div>
           <div id="composer-bar">
-            <span id="context-chip" class="chip hidden"></span>
             <button id="btn-attach" class="icon-btn boxed" title="Attach images (screenshots, logos, photos) or documents (DOCX, PPTX, XLSX, TXT, MD, CSV)" aria-label="Attach files"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
             <input id="attach-input" type="file" multiple hidden
               accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.html,.htm,.css,.xml,.yaml,.yml">
@@ -168,7 +166,6 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
         <button id="btn-undo" class="icon-btn" title="Back to the previous version" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
         <button id="btn-redo" class="icon-btn" title="Forward again" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
         <span id="version-badge" class="mono-badge hidden">v1</span>
-        <button id="mode-canvas" class="hidden" tabindex="-1" aria-hidden="true"></button>
         <div id="variant-switch" class="tool-group hidden" role="group" aria-label="Compare variants"></div>
         <span class="home-spacer"></span>
         <button id="btn-sliders" class="tweaks-toggle" role="switch" aria-checked="false" title="Sliders for this design"><span>Tweaks</span><i aria-hidden="true"></i></button>
@@ -187,7 +184,7 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
         </div>
         <div id="zoom" class="tool-group" role="group" aria-label="Zoom">
           <button id="zoom-out" class="tool icon-only" title="Zoom out" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-          <button id="zoom-level" class="tool zoom-level" title="Fit to the canvas">100%</button>
+          <button id="zoom-level" class="tool zoom-level" title="Reset to 100% (Ctrl 0)">100%</button>
           <button id="zoom-in" class="tool icon-only" title="Zoom in" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <button id="btn-present" class="tool present" title="Present full screen (Esc to leave)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg><span>Present</span></button>
@@ -215,12 +212,12 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
       <div id="arrange-bar" class="popover hidden" role="toolbar" aria-label="Arrange">
         <span id="arrange-target" class="arrange-target">Click an element to select it</span>
         <div class="arrange-group" aria-label="Align in parent">
-          <button data-align="left" title="Align left">⇤</button>
-          <button data-align="hcenter" title="Centre horizontally">↔</button>
-          <button data-align="right" title="Align right">⇥</button>
-          <button data-align="top" title="Align top">⤒</button>
-          <button data-align="vcenter" title="Centre vertically">↕</button>
-          <button data-align="bottom" title="Align bottom">⤓</button>
+          <button data-align="left" title="Align left" aria-label="Align left">⇤</button>
+          <button data-align="hcenter" title="Centre horizontally" aria-label="Centre horizontally">↔</button>
+          <button data-align="right" title="Align right" aria-label="Align right">⇥</button>
+          <button data-align="top" title="Align top" aria-label="Align top">⤒</button>
+          <button data-align="vcenter" title="Centre vertically" aria-label="Centre vertically">↕</button>
+          <button data-align="bottom" title="Align bottom" aria-label="Align bottom">⤓</button>
         </div>
         <button id="arrange-reset" class="ghost" title="Put the element back where the design had it">Reset</button>
         <button id="arrange-undo" class="ghost" title="Undo (Ctrl+Z)">Undo</button>
@@ -250,12 +247,12 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
   </main>
 
   <!-- First-run setup: harness/runtime detection or manual API -->
-  <div id="present" class="hidden" role="dialog" aria-label="Presentation">
+  <div id="present" class="hidden" role="dialog" aria-modal="true" aria-label="Presentation">
     <iframe id="present-frame" sandbox="allow-scripts" title="Presentation"></iframe>
     <button id="present-close" class="present-close" title="Leave (Esc)">Esc to leave</button>
   </div>
 
-  <div id="setup-overlay" class="hidden" role="dialog" aria-label="Studio setup">
+  <div id="setup-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Studio setup">
     <aside class="setup-side">
       <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
       <h2>A design canvas for your agent.</h2>

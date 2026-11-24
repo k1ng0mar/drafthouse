@@ -1,0 +1,12 @@
+{
+ "active": "test",
+ "providers": [
+  {
+   "id": "test",
+   "name": "Test endpoint",
+   "baseUrl": "http://127.0.0.1:9/v1",
+   "apiKey": "",
+   "model": "test-model"
+  }
+ ]
+}

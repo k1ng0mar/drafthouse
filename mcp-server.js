@@ -10,26 +10,43 @@
  */
 
 const http = require('http');
+const https = require('https');
 const { URL } = require('url');
 
 const BASE = process.env.DRAFTHOUSE_URL || 'http://127.0.0.1:7749';
+/** Generation runs the gate and critic, which can take minutes. */
+const CALL_TIMEOUT_MS = Number(process.env.DRAFTHOUSE_MCP_TIMEOUT_MS) || 15 * 60 * 1000;
+const VERSION = require('./package.json').version;
 
+/** Path segment for a project id: ids are hex, anything else is refused. */
+function pid(id) {
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('projectId must be a project id from drafthouse_projects');
+  return encodeURIComponent(id);
+}
+
+/** Call the studio API. Resolves { status, json } or { status, text } for non-JSON bodies. */
 function call(path, body) {
   return new Promise((resolve, reject) => {
     const url = new URL(path, BASE);
+    const lib = url.protocol === 'https:' ? https : http;
     const data = body ? JSON.stringify(body) : null;
-    const req = http.request(url, {
+    const req = lib.request(url, {
       method: body ? 'POST' : 'GET',
       headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {},
+      timeout: CALL_TIMEOUT_MS,
     }, (res) => {
       let out = '';
+      res.setEncoding('utf8');
       res.on('data', (c) => (out += c));
       res.on('end', () => {
-        try { resolve({ status: res.statusCode, json: JSON.parse(out) }); }
-        catch { resolve({ status: res.statusCode, json: { raw: out.slice(0, 2000) } }); }
+        if (/json/.test(res.headers['content-type'] || '')) {
+          try { return resolve({ status: res.statusCode, json: JSON.parse(out) }); } catch { /* fall through */ }
+        }
+        resolve({ status: res.statusCode, json: {}, text: out });
       });
     });
-    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error(`Studio did not answer within ${Math.round(CALL_TIMEOUT_MS / 1000)}s`)));
+    req.on('error', (e) => reject(e.code === 'ECONNREFUSED' ? new Error(`The studio is not running at ${BASE}. Start it with: node server.js`) : e));
     if (data) req.write(data);
     req.end();
   });
@@ -131,13 +148,22 @@ Projects persist server-side; reuse projectId across calls.
 `;
 
 let buf = '';
+process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => {
   buf += chunk;
   let idx;
   while ((idx = buf.indexOf('\n')) >= 0) {
     const line = buf.slice(0, idx).trim();
     buf = buf.slice(idx + 1);
-    if (line) handle(JSON.parse(line));
+    if (!line) continue;
+    let msg;
+    try { msg = JSON.parse(line); } catch {
+      send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      continue;
+    }
+    handle(msg).catch((e) => {
+      if (msg && msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: String(e && e.message || e) } });
+    });
   }
 });
 
@@ -145,14 +171,58 @@ function send(msg) {
   process.stdout.write(JSON.stringify(msg) + '\n');
 }
 
+const errText = (r) => 'Error: ' + ((r.json && r.json.error) || r.status);
+
+async function runTool(name, args = {}) {
+  if (name === 'drafthouse_generate') {
+    if (!args.brief) throw new Error('brief is required');
+    const r = await call('/api/harness/generate', args);
+    if (r.status !== 200) return errText(r);
+    const html = r.json.html || '';
+    return `Project ${r.json.projectId} created. HTML (${html.length} chars):\n\n${html.slice(0, 4000)}${html.length > 4000 ? '\n…(truncated: call drafthouse_export for the full document)' : ''}`;
+  }
+  if (name === 'drafthouse_refine') {
+    if (!args.instruction && !args.comment) throw new Error('instruction or comment is required');
+    const id = pid(args.projectId);
+    const proj = await call('/api/projects/' + id);
+    if (proj.status !== 200) return errText(proj);
+    if (!proj.json.artifact || !proj.json.artifact.html) return 'Error: the project has no design yet';
+    const r = await call('/api/harness/refine', {
+      html: proj.json.artifact.html,
+      instruction: args.instruction,
+      comment: args.comment,
+      selector: args.selector,
+      designSystemId: proj.json.designSystemId,
+    });
+    if (r.status !== 200) return errText(r);
+    const overrides = proj.json.artifact.overrides || { vars: {}, texts: {} };
+    const note = 'Refined over MCP: ' + String(args.instruction || args.comment).slice(0, 60);
+    const save = await call('/api/projects/' + id, { artifact: { html: r.json.html, overrides }, note });
+    return save.status === 200 ? 'Design updated (saved as a new version).' : 'Updated but save failed: ' + errText(save);
+  }
+  if (name === 'drafthouse_projects') {
+    const r = await call('/api/projects');
+    if (r.status !== 200) return errText(r);
+    return (r.json.projects || []).map((p) => `${p.id}  ${p.name}${p.hasArtifact ? '  [has artifact]' : ''}`).join('\n') || '(no projects)';
+  }
+  if (name === 'drafthouse_export') {
+    const r = await call('/api/projects/' + pid(args.projectId) + '/export');
+    return r.status === 200 ? r.text : errText(r);
+  }
+  if (name === 'drafthouse_skill') return SKILL_TEXT;
+  return null;
+}
+
 async function handle(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const isRequest = msg.id !== undefined && msg.id !== null;
   if (msg.method === 'initialize') {
     return send({
       jsonrpc: '2.0', id: msg.id,
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'drafthouse-studio', version: '2.0.0' },
+        serverInfo: { name: 'drafthouse-studio', version: VERSION },
       },
     });
   }
@@ -162,48 +232,14 @@ async function handle(msg) {
   if (msg.method === 'tools/call') {
     const { name, arguments: args } = msg.params || {};
     try {
-      let out;
-      if (name === 'drafthouse_generate') {
-        const r = await call('/api/harness/generate', args);
-        out = r.status === 200
-          ? `Project ${r.json.projectId} created. HTML (${r.json.html.length} chars):\n\n${r.json.html.slice(0, 4000)}${r.json.html.length > 4000 ? '\n…(truncated — open the studio to view)' : ''}`
-          : 'Error: ' + (r.json.error || r.status);
-      } else if (name === 'drafthouse_refine') {
-        const proj = await call('/api/projects/' + args.projectId);
-        if (proj.status !== 200) out = 'Error: project not found';
-        else {
-          const r = await call('/api/harness/refine', {
-            html: proj.json.artifact.html,
-            instruction: args.instruction,
-            comment: args.comment,
-            selector: args.selector,
-            designSystemId: proj.json.designSystemId,
-          });
-          if (r.status !== 200) out = 'Error: ' + (r.json.error || r.status);
-          else {
-            const project = proj.json;
-            project.artifact = { html: r.json.html, overrides: (project.artifact && project.artifact.overrides) || { vars: {}, texts: {} } };
-            const save = await call('/api/projects/' + args.projectId, { artifact: project.artifact });
-            out = save.status === 200 ? 'Design updated.' : 'Updated but save failed: ' + (save.json.error || '');
-          }
-        }
-      } else if (name === 'drafthouse_projects') {
-        const r = await call('/api/projects');
-        out = r.json.projects.map((p) => `${p.id}  ${p.name}${p.hasArtifact ? '  [has artifact]' : ''}`).join('\n') || '(no projects)';
-      } else if (name === 'drafthouse_export') {
-        const r = await call('/api/projects/' + args.projectId + '/export');
-        out = r.status === 200 ? r.json.raw || '(html)' : 'Error: ' + (r.json.error || r.status);
-      } else if (name === 'drafthouse_skill') {
-        out = SKILL_TEXT;
-      } else {
-        out = 'Unknown tool: ' + name;
-      }
-      return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: String(out) }] } });
+      const out = await runTool(name, args || {});
+      if (out === null) return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'Unknown tool: ' + name }], isError: true } });
+      return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: String(out) }], isError: /^Error:/.test(String(out)) } });
     } catch (e) {
       return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true } });
     }
   }
-  if (msg.id !== undefined) {
-    send({ jsonrpc: '2.0', id: msg.id, result: {} });
-  }
+  if (msg.method === 'ping' && isRequest) return send({ jsonrpc: '2.0', id: msg.id, result: {} });
+  // Notifications (no id) need no answer; unknown requests get the JSON-RPC error.
+  if (isRequest) send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } });
 }

@@ -12,7 +12,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PW_CACHE = path.join(os.homedir(), '.cache', 'drafthouse', 'pw', 'node_modules');
 
 export function findPlaywright() {
@@ -20,7 +22,6 @@ export function findPlaywright() {
     process.env.DRAFTHOUSE_PW_PATH,
     PW_CACHE,
     path.join(ROOT, 'node_modules'),
-    path.resolve(process.cwd(), 'node_modules'),
   ].filter(Boolean);
   for (const base of bases) {
     if (!fs.existsSync(path.join(base, 'playwright-core'))) continue;
@@ -47,8 +48,36 @@ export function findChrome() {
   return undefined; // playwright's own lookup
 }
 
+/**
+ * Chromium flags. The sandbox stays on: these scripts load model-written HTML
+ * and third-party sites. Chrome refuses to start sandboxed as root, so only
+ * then (or with DH_CHROME_NO_SANDBOX=1, e.g. in some containers) is it off.
+ */
+export function launchArgs() {
+  const root = typeof process.getuid === 'function' && process.getuid() === 0;
+  return root || process.env.DH_CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
+}
+
+/** Hosts a design may load from while it is rendered: the font services the prompts name. */
+const FONT_HOSTS = new Set(['api.fontshare.com', 'cdn.fontshare.com', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+
+/**
+ * Render untrusted HTML offline: only inline content (data:, blob:, about:)
+ * and https fonts from the services above. A design can then neither reach
+ * services on this machine or network nor send its content anywhere.
+ */
+export async function lockDown(page) {
+  await page.route('**/*', (route) => {
+    let u;
+    try { u = new URL(route.request().url()); } catch { return route.abort(); }
+    if (u.protocol === 'data:' || u.protocol === 'blob:' || u.protocol === 'about:') return route.continue();
+    if (u.protocol === 'https:' && FONT_HOSTS.has(u.hostname)) return route.continue();
+    return route.abort();
+  });
+}
+
 /* `node scripts/pw.mjs --cache` copies playwright-core into the local cache. */
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname) && process.argv.includes('--cache')) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes('--cache')) {
   const src = path.join(ROOT, 'node_modules', 'playwright-core');
   if (!fs.existsSync(src)) { console.error('Run npm install first: node_modules/playwright-core is missing.'); process.exit(1); }
   fs.mkdirSync(PW_CACHE, { recursive: true });

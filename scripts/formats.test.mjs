@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
+// Local-folder imports are limited to home; let the test use the temp dir.
+process.env.DRAFTHOUSE_IMPORT_ROOTS = os.tmpdir();
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const FX = path.join(ROOT, 'scripts', 'fixtures');
 const zip = require('../lib/zip');
@@ -69,7 +71,7 @@ function ok(label, cond, detail) {
   const doc = attachments.add(project, { name: 'brief.docx', data: fs.readFileSync(path.join(FX, 'brief.docx')) });
   let svgErr = null;
   try { attachments.add(project, { name: 'x.svg', data: Buffer.from('<svg onload="alert(1)"></svg>') }); } catch (e) { svgErr = e.message; }
-  ok('scripted SVG refused', /scripts or event handlers/.test(svgErr || ''), svgErr);
+  ok('scripted SVG refused', /scripts, event handlers/.test(svgErr || ''), svgErr);
   const msgs = attachments.attach([{ role: 'system', content: 'S' }, { role: 'user', content: 'BRIEF' }], project, [logo.id, doc.id]);
   const parts = msgs[1].content;
   ok('turn with an image becomes text + image parts', Array.isArray(parts) && parts[0].type === 'text' && parts[1].type === 'image_url');
@@ -97,16 +99,23 @@ function ok(label, cond, detail) {
   const s1 = files.get('ppt/slides/slide1.xml').toString();
   ok('text box text is escaped XML', s1.includes('Night bread &amp; &lt;tea&gt;'));
   ok('96px type becomes 48pt (sz=4800)', s1.includes('sz="4800"'));
-  ok('box position in EMU (96px = 609600)', s1.includes('x="609600"') || /off x="\d+" y="508000"/.test(s1), s1.match(/<a:off[^>]+>/));
+  ok('box position in EMU (80px = 508000 down)', /<a:off x="\d+" y="508000"\/>/.test(s1), s1.match(/<a:off[^>]+>/));
   ok('slide size is widescreen 16:9', files.get('ppt/presentation.xml').toString().includes('<p:sldSz cx="12192000" cy="6858000"/>'));
+  // Every XML part must be well-formed: a stack-based tag matcher, so a
+  // mismatched or unclosed tag fails (a count comparison would not notice).
+  const malformed = [];
   for (const [name, data] of files) {
     if (!/\.xml$|\.rels$/.test(name)) continue;
-    const t = data.toString();
-    const opens = (t.match(/<[a-zA-Z][^>]*[^/]>/g) || []).length;
-    const closes = (t.match(/<\/[^>]+>/g) || []).length;
-    if (opens !== closes) { ok(`${name} tags balance`, false, { opens, closes }); }
+    const t = data.toString().replace(/<\?[^>]*\?>/g, '');
+    const stack = [];
+    let bad = null;
+    for (const m of t.matchAll(/<(\/?)([A-Za-z_][\w:.-]*)[^>]*?(\/?)>/g)) {
+      if (m[3] === '/') continue;
+      if (m[1] === '/') { if (stack.pop() !== m[2]) { bad = m[2]; break; } } else stack.push(m[2]);
+    }
+    if (bad || stack.length) malformed.push(name + ':' + (bad || stack.pop()));
   }
-  ok('every XML part has balanced tags', true);
+  ok('every XML part is well-formed', malformed.length === 0, malformed);
   ok('colour parser reads rgba alpha', JSON.stringify(pptx.parseColor('rgba(255, 0, 16, 0.5)')) === '{"hex":"FF0010","alpha":0.5}');
 }
 

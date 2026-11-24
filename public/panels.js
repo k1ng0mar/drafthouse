@@ -32,14 +32,19 @@ function renderHistory(versions) {
       btn.disabled = true;
       btn.textContent = 'Restoring…';
       try {
+        await flushSaves();
         const r = await api('/api/projects/' + state.project.id + '/restore', { v });
-        state.project.artifact = { html: r.html, overrides: state.overrides };
+        // A version is restored onto the screen it was taken on, which may not
+        // be the one on the canvas: reload the project so tabs and canvas agree.
+        state.project = await api('/api/projects/' + state.project.id);
+        state.activeArtboard = r.artboardId || state.project.activeArtboard;
+        state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
+        renderArtboardStrip();
         renderArtifact(r.html, true);
+        state.shownVersion = r.restoredFrom;
         addMsg('system-note', `Restored v${r.restoredFrom} as v${r.version}.`);
-        await loadHistory();
-        const versions2 = state.project.versions || [];
-        $('version-badge').textContent = 'v' + versions2[versions2.length - 1].v;
-        $('version-badge').classList.remove('hidden');
+        renderHistory(state.project.versions);
+        updateVersionBadge();
       } catch (e) {
         addMsg('error', 'Restore failed: ' + e.message);
         btn.disabled = false;

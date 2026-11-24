@@ -41,7 +41,11 @@ check('screen map names the artboard', /\| Hero \| `ab_1` \| blocked \|/.test(md
 const rows = [...md.matchAll(/\| `--text` \| body copy \| `(#[0-9a-f]{6})` \| ([\d.]+):1/g)];
 check('text row printed', rows.length === 1);
 const pal = require('../lib/palettes.js').byId('braun-anodized');
-const expected = gate.contrast(pal.tokens.text, pal.tokens.background).toFixed(2);
+// Independent WCAG maths (not the gate's function), so a shared bug cannot hide.
+const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const L = (h) => { const n = parseInt(h.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+const [la, lb] = [L(pal.tokens.text), L(pal.tokens.background)];
+const expected = ((Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)).toFixed(2);
 check('printed ratio equals measured ratio', rows[0] && rows[0][2] === expected, rows[0] ? `${rows[0][2]} vs ${expected}` : 'no row');
 
 check('worst-pair verdict present', /worst [\d.]+:1 \(AA needs 4\.5:1\)/.test(md));

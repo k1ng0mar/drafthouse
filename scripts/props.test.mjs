@@ -32,7 +32,9 @@ const GOOD = doc(`
 `, SCHEMA);
 
 let fails = 0;
+let checks = 0;
 const check = (name, ok, detail = '') => {
+  checks++;
   if (ok) console.log('ok    ' + name);
   else { fails++; console.log('FAIL  ' + name + (detail ? ' · ' + detail : '')); }
 };
@@ -49,7 +51,6 @@ check('a clean template audits clean', props.audit(GOOD).length === 0, JSON.stri
 // 3. mismatches are caught
 const TYPO = GOOD.replace('data-prop="headline"', 'data-prop="headlin"');
 check('unknown binding is P1', props.audit(TYPO).some((f) => f.rule === 'props-refs' && f.severity === 'P1'));
-const BROKEN = GOOD.replace(/"props":\[/, '"props":['); // valid JSON, still fine
 const BROKEN_JSON = GOOD.replace('{"props":', '{props:');
 check('broken JSON is P1', props.audit(BROKEN_JSON).some((f) => f.rule === 'props-schema' && f.severity === 'P1'));
 check('refs without schema is P1', props.audit(GOOD.replace(/<script[\s\S]*?<\/script>/, '')).some((f) => f.rule === 'props-schema'));
@@ -72,7 +73,7 @@ check('stored values override, coerced', props.valuesFor(schema, { showProof: 'f
 const g1 = gate.checkStatic(GOOD, null, { type: 'website' });
 check('gate accepts a clean template', !g1.findings.some((f) => f.rule.startsWith('props-')), JSON.stringify(g1.findings.map((f) => f.rule)));
 const g2 = gate.checkStatic(TYPO, null, { type: 'website' });
-check('gate blocks a mismatched binding', g2.findings.some((f) => f.rule === 'props-refs' && f.severity === 'P1'));
+check('gate reports a mismatched binding (P1: a note, not a blocker)', g2.findings.some((f) => f.rule === 'props-refs' && f.severity === 'P1'));
 
-console.log(`\n${13 - fails}/13 passed`);
+console.log(`\n${checks - fails}/${checks} passed`);
 process.exit(fails ? 1 : 0);

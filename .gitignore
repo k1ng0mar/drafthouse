@@ -1,6 +1,13 @@
+# Local data: projects, design systems, provider config with API keys
 data/
+# Dependencies
 node_modules/
-*.log
+# Test and walkthrough screenshots
 shots/
-design.html
-roombuzz/
+# Logs, pids, editor and OS files, local env
+*.log
+*.pid
+.env
+.env.*
+.DS_Store
+*.tmp

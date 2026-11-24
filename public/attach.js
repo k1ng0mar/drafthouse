@@ -4,14 +4,20 @@
  * reach it as text. Uploads land on the project, so a new conversation creates
  * its project first. */
 
+/** Matches the server: images up to 10 MB, documents up to 15 MB. */
 const ATTACH_MAX = 15 * 1024 * 1024;
+const IMAGE_MAX = 10 * 1024 * 1024;
+const isImageFile = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|svg)$/i.test(f.name || '');
+function sizeProblem(f) {
+  const max = isImageFile(f) ? IMAGE_MAX : ATTACH_MAX;
+  return f.size > max ? `${fmtSize(f.size)} is over the ${max / 1048576} MB limit for ${isImageFile(f) ? 'images' : 'documents'}` : null;
+}
 const attachState = { pending: [] };
 
 async function ensureProject() {
   if (state.project && state.project.id) return state.project;
   const p = await api('/api/projects', { name: 'Untitled design', designSystemId: currentSystemId() });
   state.project = p;
-  sessionStorage.setItem('dh-project', JSON.stringify({ id: p.id }));
   return p;
 }
 
@@ -48,7 +54,8 @@ async function attachFiles(fileList) {
     attachState.pending.push(item);
     renderTray();
     try {
-      if (file.size > ATTACH_MAX) throw new Error(`${fmtSize(file.size)} is over the 15 MB limit`);
+      const tooBig = sizeProblem(file);
+      if (tooBig) throw new Error(tooBig);
       const data = await fileToBase64(file);
       const r = await api(`/api/projects/${project.id}/attachments`, { files: [{ name: item.name, data }] });
       if (!r.attachments || !r.attachments[0]) throw new Error((r.errors && r.errors[0] && r.errors[0].error) || 'upload failed');

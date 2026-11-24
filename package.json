@@ -2,26 +2,29 @@
   "name": "drafthouse-studio",
   "version": "2.0.0",
   "private": true,
-  "description": "Drafthouse Studio \u2014 open design studio that works with any model and any harness",
+  "description": "Drafthouse Studio: an open design canvas for agent harnesses (Hermes, Pantheon, Claude Code and others), with bring-your-own-key as an alternative",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "pw:cache": "node scripts/pw.mjs --cache",
-    "test": "node scripts/e2e-ui.mjs",
-    "audit:tokens": "node scripts/audit-tokens.js",
-    "demo:scrub": "node scripts/scrub-demo.mjs",
+    "test": "node scripts/formats.test.mjs && node scripts/regressions.test.mjs && node scripts/server.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
+    "test:e2e": "node scripts/e2e-ui.mjs",
+    "test:all": "npm test && npm run test:e2e",
+    "test:formats": "node scripts/formats.test.mjs",
+    "test:regressions": "node scripts/regressions.test.mjs",
+    "test:server": "node scripts/server.test.mjs",
     "test:tells": "node scripts/gate-tells.test.mjs",
-    "test:all": "node scripts/formats.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
     "test:profiles": "node scripts/gate-profiles.test.mjs",
     "test:props": "node scripts/props.test.mjs",
-    "test:props-ui": "node scripts/e2e-props.mjs",
     "test:handoff": "node scripts/handoff.test.mjs",
-    "test:formats": "node scripts/formats.test.mjs"
-  },
-  "devDependencies": {
-    "playwright-core": "^1.49.0"
+    "audit:tokens": "node scripts/audit-tokens.js",
+    "demo:scrub": "node scripts/scrub-demo.mjs",
+    "walkthrough": "node scripts/e2e-generate.mjs",
+    "pw:cache": "node scripts/pw.mjs --cache"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
+  },
+  "optionalDependencies": {
+    "playwright-core": "^1.65.1"
   }
 }

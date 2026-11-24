@@ -8,7 +8,22 @@
  * Prints one JSON line: { ok, title, measured: {...}, vars: {...}, shot? }
  */
 import fs from 'node:fs';
-import { findPlaywright, findChrome } from './pw.mjs';
+import { createRequire } from 'node:module';
+import { findPlaywright, findChrome, launchArgs } from './pw.mjs';
+
+const { isPrivateAddress } = createRequire(import.meta.url)('../lib/netguard.js');
+import dns from 'node:dns';
+
+/** Does a hostname resolve to any private address? Cached per run. */
+const lookups = new Map();
+function resolvesPrivate(host) {
+  if (!lookups.has(host)) {
+    lookups.set(host, dns.promises.lookup(host, { all: true })
+      .then((addrs) => addrs.some((a) => isPrivateAddress(a.address)))
+      .catch(() => true));
+  }
+  return lookups.get(host);
+}
 
 const url = process.argv[2];
 const shotPath = process.argv[3] || null;
@@ -19,11 +34,27 @@ if (!pw) done({ ok: false, why: 'playwright-core is not installed. Run npm insta
 
 let browser;
 try {
-  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: ['--no-sandbox'] });
+  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: launchArgs() });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 DrafthouseStudio' });
   const page = await ctx.newPage();
+  // The caller checked that the site's host is public; a page can still pull
+  // in subresources from this machine or the local network. Refuse those.
+  if (process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS !== '1') {
+    // Each request's host is checked (IP literals directly, names by DNS).
+    // Redirect hops are followed by the browser without passing through here.
+    await page.route('**/*', async (route) => {
+      let u;
+      try { u = new URL(route.request().url()); } catch { return route.abort(); }
+      if (!/^https?:$/.test(u.protocol)) return /^(data|blob|about):$/.test(u.protocol) ? route.continue() : route.abort();
+      const h = u.hostname.replace(/^\[|\]$/g, '');
+      if (/^localhost$|\.localhost$|\.local$|\.internal$/i.test(h)) return route.abort();
+      const literal = /^[\d.]+$/.test(h) || h.includes(':');
+      if (literal ? isPrivateAddress(h) : await resolvesPrivate(h)) return route.abort();
+      return route.continue();
+    });
+  }
   const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  if (resp && resp.status() >= 400) done({ ok: false, why: `The site answered ${resp.status()}` });
+  if (resp && resp.status() >= 400) { await browser.close(); done({ ok: false, why: `The site answered ${resp.status()}` }); }
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.waitForTimeout(500);

@@ -1,39 +1,75 @@
 /**
  * Drafthouse Studio — browser test suite.
  *
- * Runs against a live studio (PORT 7749 by default) with Chromium, asserts the
- * behaviours that are easy to break silently, and keeps a screenshot for every
- * step so a failure can be looked at rather than guessed.
+ * By default it starts its own studio on a spare port with a fresh copy of
+ * scripts/fixtures/e2e-data, so it never touches real projects, then drives it
+ * with Chromium. Every step keeps a screenshot so a failure can be looked at
+ * rather than guessed.
  *
- *   node scripts/e2e-ui.mjs                 # full suite
+ *   npm run test:e2e                        # full suite, isolated server
  *   node scripts/e2e-ui.mjs --only=theme    # one test by name substring
+ *   DH_BASE=http://127.0.0.1:7750 node scripts/e2e-ui.mjs   # an already running studio
+ *     (that studio must hold the fixture projects; port 7749 is refused unless
+ *      DH_ALLOW_LIVE=1, because the suite edits and restores its fixtures)
  *
  * Screenshots + summary land in shots/tests/<timestamp>/
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
-// Resolve playwright-core from the project, not from a machine-specific path.
-// DH_PLAYWRIGHT overrides it (e.g. a skill bundle or a global install).
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const pkg = require(process.env.DH_PLAYWRIGHT || 'playwright-core');
-const { chromium } = pkg;
+import net from 'net';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
+import { findPlaywright, findChrome, launchArgs } from './pw.mjs';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const BASE = process.env.DH_BASE || 'http://localhost:7749';
-const CHROME = process.env.DH_CHROME || (() => {
-  const base = path.join(process.env.HOME || '', '.cache/ms-playwright');
-  try {
-    const dirs = fs.readdirSync(base).filter((d) => d.startsWith('chromium-')).sort().reverse();
-    for (const d of dirs) {
-      const candidate = path.join(base, d, 'chrome-linux64/chrome');
-      if (fs.existsSync(candidate)) return candidate;
-      const alt = path.join(base, d, 'chrome-linux/chrome');
-      if (fs.existsSync(alt)) return alt;
-    }
-  } catch {}
-  return 'chrome';
-})();
+const pw = findPlaywright();
+if (!pw) { console.error('playwright-core is not installed: run npm install'); process.exit(2); }
+const { chromium } = pw;
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = process.env.DH_CHROME || findChrome();
+
+/** Start a throwaway studio on a free port with a copy of the fixture data. */
+async function startStudio() {
+  const port = await new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-e2e-'));
+  fs.cpSync(path.join(ROOT, 'scripts', 'fixtures', 'e2e-data'), data, { recursive: true });
+  fs.chmodSync(path.join(data, 'config.json'), 0o600);
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+    env: { ...process.env, PORT: String(port), DRAFTHOUSE_DATA: data },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', (d) => (log += d));
+  child.stderr.on('data', (d) => (log += d));
+  const base = `http://localhost:${port}`;
+  for (let i = 0; i < 120; i++) {
+    try { const r = await fetch(base + '/'); if (r.ok) return { base, child, data }; } catch { /* not up yet */ }
+    if (child.exitCode != null) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  child.kill();
+  throw new Error('The test studio did not start:\n' + log.slice(-2000));
+}
+
+let studio = null;
+let BASE = process.env.DH_BASE;
+if (BASE) {
+  if (/:7749\b/.test(BASE) && process.env.DH_ALLOW_LIVE !== '1') {
+    console.error('Refusing to run against port 7749 (live data). Leave DH_BASE unset to use an isolated studio, or set DH_ALLOW_LIVE=1.');
+    process.exit(2);
+  }
+} else {
+  studio = await startStudio();
+  BASE = studio.base;
+}
+const stopStudio = () => {
+  if (!studio) return;
+  try { studio.child.kill(); } catch { /* gone */ }
+  fs.rmSync(studio.data, { recursive: true, force: true });
+  studio = null;
+};
+process.on('exit', stopStudio);
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.join(ROOT, 'shots', 'tests', stamp);
 fs.mkdirSync(OUT, { recursive: true });
@@ -639,6 +675,127 @@ const TESTS = [
       };
     },
   },
+
+  {
+    name: 'props-panel',
+    async run(page) {
+      const id = 'e2e0props001';
+      await openStudio(page, id);
+      await page.click('#btn-props');
+      await page.waitForSelector('#props-fields .prop-row', { timeout: 8000 });
+      const fields = await page.$$eval('#props-fields .prop-row', (rows) => rows.map((r) => r.querySelector('span').textContent));
+      const frame = page.frameLocator('#canvas');
+      await page.fill('#props-fields .prop-row textarea, #props-fields .prop-row input[type="text"]', 'Frost warnings before dawn');
+      await page.waitForTimeout(700);
+      const after = await frame.locator('h1').first().innerText();
+      const visibleBefore = await frame.locator('section[data-prop-if]').first().isVisible();
+      await page.click('#props-fields .prop-row input[type="checkbox"]');
+      await page.waitForTimeout(700);
+      const visibleAfter = await frame.locator('section[data-prop-if]').first().isVisible();
+      const s = await shot(page, 'props');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction((pid) => document.documentElement.dataset.project === pid, id, { timeout: 30000 });
+      await page.waitForTimeout(1200);
+      const persisted = await page.frameLocator('#canvas').locator('h1').first().innerText();
+      const exported = await page.evaluate(async (pid) => (await fetch('/api/projects/' + pid + '/export')).text(), id);
+      return {
+        shots: [s], notes: { fields, after: after.slice(0, 40), persisted: persisted.slice(0, 40) },
+        checks: [
+          ['panel lists the declared fields', fields.length === 3],
+          ['typing a field changes the page without a model call', /Frost warnings before dawn/.test(after)],
+          ['a boolean field hides its section', visibleBefore && !visibleAfter],
+          ['values persist across reload', /Frost warnings before dawn/.test(persisted)],
+          ['export bakes the values in', /data-prop="headline">Frost warnings before dawn</.test(exported) && /data-prop-if="showProof"[^>]*hidden/.test(exported)],
+        ],
+      };
+    },
+  },
+
+  {
+    name: 'edit-saves-to-its-own-screen',
+    async run(page) {
+      // Seed a second screen with its own design, through the API.
+      const pid = realDesign;
+      await openStudio(page, pid);
+      const seeded = await page.evaluate(async (id) => {
+        const p = await (await fetch('/api/projects/' + id)).json();
+        const first = p.artboards[0];
+        const r = await (await fetch('/api/projects/' + id + '/artboards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Second' }) })).json();
+        await fetch('/api/projects/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ artboardId: r.artboardId, artifact: { html: '<!DOCTYPE html><html lang="en"><head><title>Second</title></head><body><h1 id="h">Second screen heading</h1></body></html>' } }) });
+        await fetch('/api/projects/' + id + '/artboards/' + r.artboardId, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ activate: true }) });
+        return { first: first.id, second: r.artboardId };
+      }, pid);
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction((id) => document.documentElement.dataset.project === id, pid, { timeout: 30000 });
+      await page.waitForTimeout(1000);
+      await page.click('#mode-edit');
+      await page.waitForTimeout(300);
+      const h = page.frameLocator('#canvas').locator('#h');
+      await h.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' EDITED');
+      await page.click('#mode-view'); // blur commits the edit; the save is debounced
+      await page.click('#filmstrip .file-tab-wrap:nth-child(1) .artboard-chip');
+      await page.waitForTimeout(1800);
+      const html = await page.evaluate(async (id) => {
+        const p = await (await fetch('/api/projects/' + id)).json();
+        return Object.fromEntries(p.artboards.map((a) => [a.id, a.html || '']));
+      }, pid);
+      const s = await shot(page, 'edit-own-screen');
+      // Put the fixture back: drop the seeded screen.
+      await page.evaluate(async ({ id, ab }) => { await fetch('/api/projects/' + id + '/artboards/' + ab, { method: 'DELETE' }); }, { id: pid, ab: seeded.second });
+      return {
+        shots: [s], notes: { second: /EDITED/.test(html[seeded.second]), first: /EDITED/.test(html[seeded.first]) },
+        checks: [
+          ['the edit is saved on the screen it was made on', /Second screen heading EDITED/.test(html[seeded.second])],
+          ['the screen switched to is untouched', !/EDITED/.test(html[seeded.first])],
+        ],
+      };
+    },
+  },
+  {
+    name: 'undo-redo',
+    async run(page) {
+      await openStudio(page, realDesign);
+      // Two hand edits, each recorded as a version via arrange's version note.
+      const pid = realDesign;
+      await page.evaluate(async (id) => {
+        const p = await (await fetch('/api/projects/' + id)).json();
+        const base = p.artboards[0].html;
+        for (const n of [1, 2]) {
+          const html = /<\/body>/i.test(base) ? base.replace(/<\/body>/i, `<p id="marker">step ${n}</p></body>`) : base + `<p id="marker">step ${n}</p>`;
+          await fetch('/api/projects/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ artifact: { html }, note: 'step ' + n }) });
+        }
+      }, pid);
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction((id) => document.documentElement.dataset.project === id, pid, { timeout: 30000 });
+      await page.waitForTimeout(800);
+      const marker = () => page.frameLocator('#canvas').locator('#marker').textContent().catch(() => null);
+      const before = { undo: await page.isDisabled('#btn-undo'), redo: await page.isDisabled('#btn-redo'), m: await marker() };
+      const countBefore = await page.evaluate(() => state.project.versions.length);
+      await page.click('#btn-undo');
+      await page.waitForTimeout(1200);
+      const afterUndo = { m: await marker(), redo: await page.isDisabled('#btn-redo') };
+      await page.click('#btn-undo');
+      await page.waitForTimeout(1200);
+      const afterTwo = await marker();
+      await page.click('#btn-redo');
+      await page.waitForTimeout(1200);
+      const afterRedo = await marker();
+      const countAfter = await page.evaluate(() => state.project.versions.length);
+      const s = await shot(page, 'undo-redo');
+      return {
+        shots: [s], notes: { before, afterUndo, afterTwo, afterRedo, countBefore, countAfter },
+        checks: [
+          ['undo is available and redo is not at the newest version', !before.undo && before.redo && before.m === 'step 2'],
+          ['undo goes back one version', afterUndo.m === 'step 1' && !afterUndo.redo],
+          ['a second undo goes back again (it used to bounce forward)', afterTwo === null],
+          ['redo comes forward again', afterRedo === 'step 1'],
+          ['stepping does not add versions', countAfter === countBefore],
+        ],
+      };
+    },
+  },
 ];
 
 const selected = TESTS.filter((t) => !only || t.name.includes(only));
@@ -646,7 +803,7 @@ const selected = TESTS.filter((t) => !only || t.name.includes(only));
 log(`Drafthouse UI tests → ${path.relative(ROOT, OUT)}`);
 log(`target ${BASE} · ${selected.length} test(s)\n`);
 
-browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+browser = await chromium.launch({ executablePath: CHROME, args: launchArgs() });
 
 for (const test of selected) {
   const page = await newPage();
@@ -667,6 +824,7 @@ for (const test of selected) {
 }
 
 await browser.close();
+stopStudio();
 
 const failed = results.filter((r) => !r.passed);
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify({ stamp, base: BASE, results }, null, 2));

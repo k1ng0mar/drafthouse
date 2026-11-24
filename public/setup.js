@@ -23,10 +23,18 @@ function showStep(id) {
 }
 
 function openSetup() {
+  setup.returnFocus = document.activeElement;
   $('setup-overlay').classList.remove('hidden');
   showStep('setup-mode');
+  // The page behind is inert while setup is open; focus starts on the first choice.
+  for (const id of ['home', 'workspace', 'topbar']) { const el = $(id); if (el) el.inert = true; }
+  setTimeout(() => { const first = document.querySelector('#setup-mode .setup-choice'); if (first) first.focus(); }, 0);
 }
-function closeSetup() { $('setup-overlay').classList.add('hidden'); }
+function closeSetup() {
+  $('setup-overlay').classList.add('hidden');
+  for (const id of ['home', 'workspace', 'topbar']) { const el = $(id); if (el) el.inert = false; }
+  if (setup.returnFocus && setup.returnFocus.focus) setup.returnFocus.focus();
+}
 
 document.querySelectorAll('.setup-choice').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -300,12 +308,19 @@ $('api-connect').addEventListener('click', async () => {
   const model = $('su-model').value;
   if (!baseUrl || !model) return;
   const review = $('su-review').value;
-  const hostname = new URL(baseUrl).hostname;
-  const name = (hostname === '127.0.0.1' || hostname === 'localhost') ? 'Local API' : hostname;
   try {
+    let hostname;
+    try { hostname = new URL(baseUrl).hostname; } catch { throw new Error('The base URL is not a valid URL (it needs http:// or https://)'); }
+    const name = (hostname === '127.0.0.1' || hostname === 'localhost') ? 'Local API' : hostname;
+    // Add or update this endpoint; other saved providers stay as they are.
+    const saved = (state.config && state.config.providers) || [];
+    const existing = saved.find((p) => p.baseUrl === baseUrl.replace(/\/+$/, ''));
+    const id = existing ? existing.id : 'api-' + Date.now().toString(36);
+    const entry = { id, name, baseUrl, apiKey: $('su-key').value.trim() || (existing ? existing.apiKey : ''), model };
+    const providers = [...saved.filter((p) => p.id !== id), entry];
     state.config = await api('/api/config', {
-      providers: [{ id: 'api', name, baseUrl, apiKey: $('su-key').value.trim(), model }],
-      active: 'api',
+      providers,
+      active: id,
       reviewModel: review === '__main__' ? model : (review || null),
       driver: null,
     });

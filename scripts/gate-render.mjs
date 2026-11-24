@@ -3,26 +3,23 @@
  * Rendered gate: open the artifact in headless Chromium and check what a real
  * browser shows — horizontal overflow, low-contrast text, clipped text, tiny type.
  *
- * Output: JSON { ok, findings } on stdout. Exit 0 always when it ran.
- *
- * playwright-core resolution order:
- *   1. studio's own node_modules
- *   2. $DRAFTHOUSE_PW_PATH (a directory containing playwright-core)
- *   3. the web-designer skill folder, if present (doctor.mjs --fix installed it)
+ * Output: JSON { ok, findings, ground } on stdout. Exit 0 always when it ran.
+ * playwright-core and Chrome are found by ./pw.mjs.
  */
 import fs from 'node:fs';
-import path from 'node:path';
-import { findPlaywright, findChrome as findChromePath } from './pw.mjs';
-import { execFileSync } from 'node:child_process';
-import os from 'node:os';
+import { findPlaywright, findChrome as findChromePath, launchArgs, lockDown } from './pw.mjs';
 
 const file = process.argv[2];
+// A social asset is meant to carry very little copy; everything else needs a page's worth.
+const type = process.argv[3] || '';
+const MIN_WORDS = type === 'social' ? 3 : 25;
 if (!file) { console.log(JSON.stringify({ ok: false, why: 'no file argument', findings: [] })); process.exit(0); }
 
 
 const findings = [];
 const add = (severity, rule, message) => findings.push({ severity, rule, message });
 
+let browser = null;
 try {
   const pw = findPlaywright();
   if (!pw) {
@@ -30,15 +27,16 @@ try {
     process.exit(0);
   }
   const html = fs.readFileSync(file, 'utf8');
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath() });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
-  await page.waitForTimeout(400); // fonts / layout settle
+  browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath(), args: launchArgs() });
 
+  // One page per width. A shared page resized by parallel probes measured
+  // every width at whichever size was set last.
   const probe = async (width) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.waitForTimeout(300);
-    return await page.evaluate(() => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    await lockDown(page);
+    await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+    await page.waitForTimeout(400); // fonts and layout settle
+    const r = await page.evaluate(() => {
     const out = { overflowX: false, lowContrast: [], clipped: [], tiny: [], lefts: [] };
     const doc = document.scrollingElement || document.documentElement;
     if (doc.scrollWidth > doc.clientWidth + 2) out.overflowX = true;
@@ -142,8 +140,13 @@ try {
     }
     let dominant = null, best = 0;
     for (const [key, area] of areas) if (area > best) { best = area; dominant = key.split(',').map(Number); }
-    return { ...out, lowContrast: out.lowContrast, clipped: out.clipped, tiny: out.tiny, panels, lefts: out.lefts, words: (document.body.innerText || '').trim().split(/\s+/).filter(Boolean).length, ground: toHex(dominant || parseRgb(getComputedStyle(document.body).backgroundColor) || [255, 255, 255]) };
+    // A transparent body shows the browser's white canvas, not black.
+    const bodyBg = parseRgb(getComputedStyle(document.body).backgroundColor);
+    const fallback = bodyBg && (bodyBg.length < 4 || bodyBg[3] > 0) ? bodyBg : [255, 255, 255];
+    return { ...out, panels, words: (document.body.innerText || '').trim().split(/\s+/).filter(Boolean).length, ground: toHex(dominant || fallback) };
   });
+    await page.close();
+    return r;
   };
 
   // Two widths: design requirements say 360–1600. Desktop alone misses the
@@ -153,13 +156,12 @@ try {
   const [result, narrow, mobile] = await Promise.all([probe(1280), probe(900), probe(390)]);
 
   await browser.close();
+  browser = null;
 
+  const emptyAt = [];
   const emit = (r, width, kinds = { contrast: true }) => {
     const at = width === 1280 ? '' : ` (at ${width}px)`;
-    if (r.words != null && r.words < 25) {
-      add('P0', 'render-empty', `Only ${r.words} words of visible text render. The page is empty — check for an unclosed <style>/<script> or content that never made it into the document.`);
-      return;
-    }
+    if (r.words != null && r.words < MIN_WORDS) { emptyAt.push([width, r.words]); return; }
     if (r.overflowX) add('P0', 'render-overflow-x', `Page scrolls sideways${at}. Something is wider than the viewport.`);
     for (const c of (kinds.contrast ? r.lowContrast : []).slice(0, width === 1280 ? 6 : 3)) {
       const fix = c.fg && c.bg ? ` Colour pair: text ${c.fg} on ${c.bg}.` : '';
@@ -193,7 +195,13 @@ try {
   // unchanged from desktop, so this pass only looks at geometry.
   emit(mobile, 390, { contrast: false });
 
+  // One finding for an empty render, naming every width where it happened.
+  if (emptyAt.length) {
+    const where = emptyAt.length === 3 ? 'at every width' : 'at ' + emptyAt.map(([w]) => w + 'px').join(', ');
+    add('P0', 'render-empty', `Only ${Math.min(...emptyAt.map(([, n]) => n))} words of visible text render ${where}. Check for an unclosed <style>/<script>, content hidden at that width, or content that never made it into the document.`);
+  }
   console.log(JSON.stringify({ ok: true, findings, ground: result.ground }));
 } catch (e) {
+  if (browser) await browser.close().catch(() => {});
   console.log(JSON.stringify({ ok: false, why: String(e.message).slice(0, 200), findings: [] }));
 }

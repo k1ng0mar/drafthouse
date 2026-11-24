@@ -2,24 +2,34 @@
 
 /* ---------- helpers ---------- */
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-async function api(path, body, method = body ? 'POST' : 'GET') {
+async function api(path, body, method = body ? 'POST' : 'GET', opts = {}) {
   const res = await fetch(path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
+    keepalive: Boolean(opts.keepalive),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
 }
 
+/**
+ * POST and read a server-sent event stream. The stream is tied to the project
+ * that started it: leaving the project aborts it (see leaveProject), and the
+ * server stops the model run when the connection closes.
+ */
 async function streamSSE(path, body, onEvent) {
+  const ctl = new AbortController();
+  state.streamAbort = ctl;
+  state.streamOwner = (state.project && state.project.id) || body.projectId || null;
   const res = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: ctl.signal,
   });
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
@@ -36,10 +46,61 @@ async function streamSSE(path, body, onEvent) {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
-      if (line.startsWith('data:')) onEvent(JSON.parse(line.slice(5)));
+      if (!line.startsWith('data:')) continue;
+      let evt;
+      try { evt = JSON.parse(line.slice(5)); } catch { continue; }
+      onEvent(evt);
     }
   }
 }
+
+/**
+ * Pending debounced saves, keyed by what they save. Each captures its project,
+ * screen and body when the edit happens, so it lands there even if the user
+ * has moved on. flushSaves() sends them now and resolves when they are stored;
+ * await it before anything that must see the saved state (restore, undo).
+ */
+const pendingSaves = new Map();
+function queueSave(key, delay, path, body, what) {
+  const prev = pendingSaves.get(key);
+  if (prev) clearTimeout(prev.timer);
+  const entry = { path, body, what };
+  entry.timer = setTimeout(() => { pendingSaves.delete(key); sendSave(entry); }, delay);
+  pendingSaves.set(key, entry);
+}
+function sendSave(entry, keepalive = false) {
+  return api(entry.path, entry.body, 'POST', { keepalive })
+    .then(() => { if (entry.after) entry.after(); })
+    .catch((e) => addMsg('error', `Could not save ${entry.what}: ${e.message}`));
+}
+function flushSaves({ keepalive = false } = {}) {
+  const sends = [];
+  for (const [key, entry] of pendingSaves) {
+    clearTimeout(entry.timer);
+    pendingSaves.delete(key);
+    sends.push(sendSave(entry, keepalive));
+  }
+  return Promise.all(sends);
+}
+/**
+ * Before the open project changes: leave edit modes and send pending saves.
+ * A running generation is not cancelled: it keeps going on the server and is
+ * saved to its own project; this tab just stops showing it.
+ */
+function leaveProject() {
+  if (state.project && state.mode !== 'view') setMode('view');
+  flushSaves();
+  if (state.streaming && state.project) addMsg('system-note', 'Still working on this design in the background. It will be in the project when you come back.');
+  state.streamAbort = null; // detached: its events are ignored from now on
+  state.streaming = false;
+  if ($('btn-send')) $('btn-send').disabled = false;
+}
+/** Where an edit made right now belongs. */
+function editTarget() {
+  return { id: state.project && state.project.id, artboardId: state.activeArtboard || (state.project && state.project.activeArtboard) || undefined };
+}
+// keepalive lets the request outlive the page.
+window.addEventListener('beforeunload', () => { flushSaves({ keepalive: true }); });
 
 function extractHtml(text) {
   const fence = text.match(/```(?:html)?\s*\n([\s\S]*?)(?:```|$)/i);
@@ -180,6 +241,9 @@ async function renderArtifact(html, final) {
   const doc = /<\/body>/i.test(html)
     ? html.replace(/<\/body>/i, script + '</body>')
     : html + script;
+  // Edits posted by this frame belong to the screen it was rendered for, even
+  // if they arrive after the user has clicked another tab.
+  state.frameTarget = editTarget();
   $('canvas').srcdoc = doc;
   $('canvas').onload = () => {
     postCanvas({ type: 'dh-mode', mode: state.mode });
@@ -206,48 +270,33 @@ function postCanvas(msg) {
 }
 
 const applyOverrides = () => postCanvas({ type: 'dh-overrides', vars: state.overrides.vars });
-let saveTimer = null;
 function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    if (!state.project) return;
-    api('/api/projects/' + state.project.id, { overrides: state.overrides });
-  }, 600);
+  const t = editTarget();
+  if (!t.id) return;
+  const overrides = JSON.parse(JSON.stringify(state.overrides));
+  queueSave('overrides:' + t.id + ':' + t.artboardId, 600, '/api/projects/' + t.id, { overrides, artboardId: t.artboardId }, 'the sliders');
 }
 
+/** Canvas or HTML source; the Source button in the file bar toggles between them. */
 function setView(view) {
   state.view = view;
-  $('mode-canvas').classList.toggle('active', view === 'canvas');
   $('mode-code').classList.toggle('active', view === 'code');
-  $('mode-canvas').setAttribute('aria-selected', view === 'canvas');
   $('mode-code').setAttribute('aria-pressed', String(view === 'code'));
   updateStageVisibility();
 }
-$('mode-canvas').onclick = () => setView('canvas');
 $('mode-code').onclick = () => setView(state.view === 'code' ? 'canvas' : 'code');
-
-/* ---------- clarify chips ---------- */
-function clarifyChoices() {
-  const out = {};
-  document.querySelectorAll('#clarify .clarify-q').forEach((q) => {
-    const active = q.querySelector('.opt.active');
-    if (active) out[q.dataset.q] = active.dataset.v;
-  });
-  return out;
-}
-document.querySelectorAll('#clarify .opt').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    btn.parentElement.querySelectorAll('.opt').forEach((b) => b.classList.toggle('active', b === btn));
-  });
-});
 
 /* ---------- generation + refinement ---------- */
 /* Shared SSE pipeline for generate + interview resume. */
 async function runGenStream(path, body, note) {
   let acc = '';
   let lastRender = 0;
+  let myStream = null;
   try {
-    await streamSSE(path, body, (evt) => {
+    const owner = state.project && state.project.id;
+    const pending = streamSSE(path, body, (evt) => {
+      // A stream started before the user switched projects must not paint here.
+      if (owner && (!state.project || state.project.id !== owner)) return;
       if (evt.type === 'delta') {
         acc = evt.append ? acc + evt.text : evt.text;
         renderSteps(note, genSteps('designing'));
@@ -282,7 +331,6 @@ async function runGenStream(path, body, note) {
         state.project.artifact = { html: evt.html, overrides: state.overrides };
         if (!$('sliders').classList.contains('hidden')) setTimeout(loadKnobs, 0);
         if (evt.artboards) {
-          state.artboards = evt.artboards;
           state.activeArtboard = evt.artboardId;
           state.project.artboards = (state.project.artboards || []).map((ab) => {
             const u = evt.artboards.find((x) => x.id === ab.id);
@@ -304,19 +352,29 @@ async function runGenStream(path, body, note) {
           addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}.${criticLine(evt.critic)} Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
         }
         reportActivity(evt.gate, evt.critic);
+        state.shownVersion = null;
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
-        if (typeof loadHistory === 'function') loadHistory();
-        updateVersionBadge();
       } else if (evt.type === 'error') {
         throw new Error(evt.message);
       }
     });
+    // streamSSE registered its controller synchronously: remember which stream is ours.
+    myStream = state.streamAbort;
+    await pending;
   } catch (e) {
     note.remove();
-    addMsg('error', e.message);
+    if (e.name !== 'AbortError' && (!myStream || state.streamAbort === myStream)) addMsg('error', e.message);
   }
+  finishStream(myStream);
+}
+
+/** A stream ended (done, error or aborted): unlock the composer and refresh the version controls. */
+function finishStream(ctl) {
+  if (ctl && state.streamAbort !== ctl) return; // a detached stream (user left the project)
   state.streaming = false;
+  state.streamAbort = null;
   $('btn-send').disabled = false;
+  refreshVersions();
 }
 
 async function generate(brief) {
@@ -326,11 +384,7 @@ async function generate(brief) {
   const note = addMsg('system-note', '');
   renderSteps(note, genSteps(state.variants > 1 ? 'designing' : 'listening'));
   addMsg('user', brief, { files: files.names });
-  const choices = clarifyChoices();
-  const fullBrief = Object.keys(choices).length
-    ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
-    : brief;
-  await runGenStream('/api/generate', { brief: fullBrief, attachments: files.ids.length ? files.ids : undefined, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined, palette: state.palette || undefined, typography: state.typography || undefined, tint: state.tint && (state.tint.hue || state.tint.chroma) ? state.tint : undefined }, note);
+  await runGenStream('/api/generate', { brief, attachments: files.ids.length ? files.ids : undefined, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined, palette: state.palette || undefined, typography: state.typography || undefined, tint: state.tint && (state.tint.hue || state.tint.chroma) ? state.tint : undefined }, note);
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
@@ -383,34 +437,6 @@ function renderVariantSwitch(letters, active) {
     });
     bar.appendChild(b);
   }
-}
-
-/* ---------- artifact type picker (empty state) ---------- */
-const TYPE_CHIPS = [
-  ['website', 'Website'], ['web-app', 'Web app'], ['mobile-app', 'Mobile app'],
-  ['dashboard', 'Dashboard'], ['slides', 'Slide deck'], ['one-pager', 'One-pager'], ['social', 'Marketing'],
-];
-function renderTypeChips() {
-  const host = document.querySelector('#empty-state');
-  if (!host || host.querySelector('.type-chips')) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'type-chips';
-  const label = document.createElement('span');
-  label.className = 'type-chips-label';
-  label.textContent = 'Start with a type, or just describe it';
-  wrap.appendChild(label);
-  for (const [id, name] of TYPE_CHIPS) {
-    const b = document.createElement('button');
-    b.className = 'chip type-chip' + (state.type === id ? ' active' : '');
-    b.textContent = name;
-    b.addEventListener('click', () => {
-      state.type = state.type === id ? null : id;
-      wrap.querySelectorAll('.type-chip').forEach((x) => x.classList.toggle('active', x.textContent === name && state.type === id));
-      $('composer-input').focus();
-    });
-    wrap.appendChild(b);
-  }
-  host.appendChild(wrap);
 }
 
 /* ---------- the interview: model asks, user answers ---------- */
@@ -564,8 +590,9 @@ async function refine(payload, userText) {
   renderSteps(note, [['Read the current design', 'done'], ['Make the change', 'active'], ['Check contrast, overflow and copy', 'todo'], ['Put it on the canvas', 'todo']]);
   let acc = '';
   let lastRender = 0;
+  let myStream = null;
   try {
-    await streamSSE('/api/refine', { projectId: state.project.id, ...payload, attachments: files.ids.length ? files.ids : undefined, overrides: state.overrides, baseHtml: state.project.artifact.html, adapter: state.config && state.config.driver || undefined }, (evt) => {
+    const pending = streamSSE('/api/refine', { projectId: state.project.id, ...payload, attachments: files.ids.length ? files.ids : undefined, overrides: state.overrides, baseHtml: state.project.artifact.html, adapter: state.config && state.config.driver || undefined }, (evt) => {
       if (evt.type === 'delta') {
         acc = evt.append ? acc + evt.text : evt.text;
         const now = Date.now();
@@ -585,24 +612,24 @@ async function refine(payload, userText) {
         note.remove();
         addMsg('assistant', `Updated to v${evt.version}.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
         reportActivity(evt.gate, evt.critic);
-        redoStack.length = 0;
-        updateVersionBadge();
+        state.shownVersion = null;
         // The refined result is its own artifact — the old A/B set no longer applies.
         state.variantHtml = {};
         const sw = $('variant-switch');
         if (sw) { sw.classList.add('hidden'); sw.innerHTML = ''; }
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
-        if (typeof loadHistory === 'function') loadHistory();
       } else if (evt.type === 'error') {
         throw new Error(evt.message);
       }
     });
+    // streamSSE registered its controller synchronously: remember which stream is ours.
+    myStream = state.streamAbort;
+    await pending;
   } catch (e) {
     note.remove();
-    addMsg('error', e.message);
+    if (e.name !== 'AbortError' && (!myStream || state.streamAbort === myStream)) addMsg('error', e.message);
   }
-  state.streaming = false;
-  $('btn-send').disabled = false;
+  finishStream(myStream);
 }
 
 /* ---------- composer ---------- */
@@ -632,6 +659,9 @@ $('composer-input').addEventListener('keydown', (e) => {
 /* ---------- modes ---------- */
 function setMode(mode) {
   const was = state.mode;
+  // The frame's last edit arrives after the click that leaves the mode
+  // (blur → postMessage is async), so remember when each mode was left.
+  if (was !== mode) state.leftModeAt = { ...(state.leftModeAt || {}), [was]: Date.now() };
   state.mode = mode;
   for (const m of ['view', 'select', 'edit', 'arrange']) $('mode-' + m).classList.toggle('active', m === mode);
   postCanvas({ type: 'dh-mode', mode });
@@ -642,19 +672,28 @@ function setMode(mode) {
   if (was === 'arrange' && mode !== 'arrange' && arrangeDirty) saveCanvasHtml(state.project.artifact.html, 'Arranged by hand');
 }
 let arrangeDirty = false;
-let canvasSave = null;
+/** In this mode now, or left it within the last two seconds. */
+function inMode(m) {
+  return state.mode === m || Date.now() - ((state.leftModeAt || {})[m] || 0) < 2000;
+}
 /** Persist a hand edit from the canvas. A note makes it a version in History. */
 function saveCanvasHtml(html, note) {
   if (!state.project || !state.project.artifact) return;
-  state.project.artifact.html = html;
-  $('code-pre').textContent = html;
-  clearTimeout(canvasSave);
-  const body = { artifact: { html, overrides: state.overrides } };
-  if (note) { body.note = note; arrangeDirty = false; }
-  const run = () => api('/api/projects/' + state.project.id, body)
-    .then(() => { if (note && typeof loadHistory === 'function') loadHistory(); })
-    .catch((e) => addMsg('error', 'Could not save the change: ' + e.message));
-  if (note) run(); else canvasSave = setTimeout(run, 500);
+  const t = state.frameTarget && state.frameTarget.id === (state.project && state.project.id) ? state.frameTarget : editTarget();
+  if (t.artboardId === state.activeArtboard) {
+    state.project.artifact.html = html;
+    $('code-pre').textContent = html;
+  }
+  const body = { artifact: { html }, artboardId: t.artboardId };
+  const key = 'html:' + t.id + ':' + t.artboardId;
+  if (!note) return queueSave(key, 500, '/api/projects/' + t.id, body, 'the change');
+  // A noted save is a new version: it replaces any pending edit and is sent now.
+  body.note = note;
+  arrangeDirty = false;
+  const prev = pendingSaves.get(key);
+  if (prev) { clearTimeout(prev.timer); pendingSaves.delete(key); }
+  state.shownVersion = null;
+  sendSave({ path: '/api/projects/' + t.id, body, what: 'the change', after: refreshVersions });
 }
 $('mode-view').onclick = () => setMode('view');
 $('mode-select').onclick = () => setMode('select');
@@ -669,6 +708,7 @@ window.addEventListener('message', (e) => {
   let msg;
   try { msg = JSON.parse(e.data); } catch { return; }
   if (msg.type === 'dh-selected') {
+    if (state.mode !== 'select') return;
     state.selected = msg;
     $('comment-target').textContent = msg.label + '  —  ' + msg.selector;
     $('comment-box').classList.remove('hidden');
@@ -678,8 +718,11 @@ window.addEventListener('message', (e) => {
     $('comment-box').classList.add('hidden');
     setMode('view');
   } else if (msg.type === 'dh-text-edited') {
-    saveCanvasHtml(msg.fullHTML);
+    // The design shares a window with the runtime; only accept an edit the
+    // user can actually be making right now.
+    if (inMode('edit') && typeof msg.fullHTML === 'string') saveCanvasHtml(msg.fullHTML);
   } else if (msg.type === 'dh-arranged') {
+    if (!inMode('arrange') || typeof msg.fullHTML !== 'string') return;
     arrangeDirty = true;
     saveCanvasHtml(msg.fullHTML);
   } else if (msg.type === 'dh-arrange-selected') {
@@ -773,15 +816,12 @@ function renderProps() {
   }
 }
 
-let propSave = null;
 function setProp(key, value) {
   propsState.values[key] = value;
   postCanvas({ type: 'dh-props', values: propsState.values });
-  clearTimeout(propSave);
-  propSave = setTimeout(() => {
-    if (!state.project || !state.project.id) return;
-    api('/api/projects/' + state.project.id, { props: { [key]: value } }).catch(() => {});
-  }, 400);
+  const t = editTarget();
+  if (!t.id) return;
+  queueSave('prop:' + t.id + ':' + key, 400, '/api/projects/' + t.id, { props: { [key]: value }, artboardId: t.artboardId }, 'the field');
 }
 
 $('btn-props').onclick = () => {
@@ -959,8 +999,8 @@ function renderChatHistory(chat) {
 }
 
 async function openProject(p) {
+  leaveProject();
   state.project = await api('/api/projects/' + p.id);
-  sessionStorage.setItem('dh-project', JSON.stringify({ id: p.id }));
   document.title = state.project.name + ' · Drafthouse';
   state.variantHtml = {};
   state.selected = null;
@@ -970,7 +1010,6 @@ async function openProject(p) {
   $('version-badge').classList.add('hidden');
   if (typeof renderSuggestions === 'function') renderSuggestions(null);
   for (const id of ['sliders', 'props-panel', 'arrange-bar', 'comment-box']) $(id).classList.add('hidden');
-  if (state.mode !== 'view') setMode('view');
   renderChatHistory(state.project.chat);
   if (typeof attachState !== 'undefined') { attachState.pending = []; renderTray(); }
   $('project-name').value = state.project.name;
@@ -978,16 +1017,15 @@ async function openProject(p) {
   state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
   renderArtboardStrip();
   renderArtifact(state.project.artifact && state.project.artifact.html, true);
-  redoStack.length = 0;
+  // An undo/redo position survives a reload: the server keeps it per screen.
+  const shownAb = (state.project.artboards || []).find((a) => a.id === state.project.activeArtboard);
+  state.shownVersion = (shownAb && shownAb.shownVersion) || null;
   updateVersionBadge();
   setGateStatus(state.project.gate);
   if (state.project.suggestions && typeof renderSuggestions === 'function') renderSuggestions(state.project.suggestions);
   // Mid-interview reload: re-render the pending questions so the flow survives.
   if (state.project.pendingForm && state.project.pendingForm.questions) {
     renderInterview(state.project.pendingForm.questions);
-  }
-  if (!state.project.artifact || !state.project.artifact.html) {
-    renderTypeChips();
   }
   // Signals for tests and scripts: which project is fully open.
   document.documentElement.dataset.project = state.project.id;
@@ -1177,7 +1215,7 @@ async function boot() {
     updateStageVisibility();
     updateBadge();
     // First run: no provider configured → the setup screen takes over.
-    if (!(state.config.providers || []).length) openSetup();
+    if (!(state.config.providers || []).length && !state.config.driver) openSetup();
   } catch (e) {
     addMsg('error', 'Startup: ' + e.message);
   }
@@ -1219,7 +1257,10 @@ function artboardHasHtml(ab) {
 /* Screens as file tabs above the canvas: click to open, double-click to
    rename, × to delete (a project keeps at least one), + to add. */
 async function activateArtboard(id) {
+  if (state.mode !== 'view') setMode('view');
+  flushSaves();
   state.activeArtboard = id;
+  state.shownVersion = null;
   renderArtboardStrip();
   await api('/api/projects/' + state.project.id + '/artboards/' + id, { activate: true });
   const proj = await api('/api/projects/' + state.project.id);
@@ -1227,6 +1268,9 @@ async function activateArtboard(id) {
   state.overrides = (proj.artifact && proj.artifact.overrides) || { vars: {}, texts: {} };
   renderArtifact(proj.artifact && proj.artifact.html, true);
   setGateStatus(proj.gate);
+  const shownAb = (proj.artboards || []).find((a) => a.id === id);
+  state.shownVersion = (shownAb && shownAb.shownVersion) || null;
+  updateVersionBadge();
 }
 function renderArtboardStrip() {
   const strip = document.getElementById('filmstrip');
@@ -1283,7 +1327,6 @@ function renderArtboardStrip() {
     if (state.streaming || !state.project) return;
     const r = await api('/api/projects/' + state.project.id + '/artboards', {});
     state.activeArtboard = r.artboardId;
-    state.artboards = r.artboards;
     state.project.artboards = state.project.artboards || [];
     state.project.artboards.push({ id: r.artboardId, name: 'Screen ' + r.artboards.length, html: '' });
     state.project.activeArtboard = r.artboardId;
@@ -1316,38 +1359,57 @@ for (const d of ['desktop', 'tablet', 'mobile']) {
 $('btn-reload').onclick = () => {
   if (state.project && state.project.artifact) renderArtifact(state.project.artifact.html, true);
 };
-function updateVersionBadge() {
-  const vs = (state.project && state.project.versions) || [];
-  const last = vs[vs.length - 1];
-  $('version-badge').classList.toggle('hidden', !last);
-  if (last) $('version-badge').textContent = 'v' + last.v;
-  $('btn-undo').disabled = vs.length < 2 || state.streaming;
-  $('btn-redo').disabled = !redoStack.length || state.streaming;
+/**
+ * Undo and redo walk the current screen's versions. Restores are versions too
+ * (so nothing is lost), but they are skipped when walking: the walk is over
+ * what the model and the user made. state.shownVersion is the version the
+ * screen currently shows; null means the newest.
+ */
+function screenVersions() {
+  const ab = state.activeArtboard || (state.project && state.project.activeArtboard);
+  return ((state.project && state.project.versions) || [])
+    .filter((v) => (!v.artboardId || v.artboardId === ab) && !/^Restored v\d+/.test(v.note || ''));
 }
-// Undo restores the version before the current one; redo walks forward again.
-// Each step is itself a saved version, so nothing is ever lost.
-const redoStack = [];
+function versionPosition(list) {
+  if (!list.length) return -1;
+  const i = state.shownVersion == null ? -1 : list.findIndex((v) => v.v === state.shownVersion);
+  return i < 0 ? list.length - 1 : i;
+}
+function updateVersionBadge() {
+  const list = screenVersions();
+  const pos = versionPosition(list);
+  const cur = list[pos];
+  $('version-badge').classList.toggle('hidden', !cur);
+  if (cur) $('version-badge').textContent = 'v' + cur.v;
+  $('btn-undo').disabled = state.streaming || pos <= 0;
+  $('btn-redo').disabled = state.streaming || pos < 0 || pos >= list.length - 1;
+}
+/** Reload the version list from the server, then update the controls. */
+async function refreshVersions() {
+  if (!state.project || !state.project.id) return updateVersionBadge();
+  const id = state.project.id;
+  try {
+    const p = await api('/api/projects/' + id);
+    if (!state.project || state.project.id !== id) return;
+    state.project.versions = p.versions || [];
+    if (typeof loadHistory === 'function' && !$('panel-history').classList.contains('hidden')) renderHistory(state.project.versions);
+  } catch { /* keep what we have */ }
+  updateVersionBadge();
+}
 async function stepVersion(dir) {
   if (!state.project || state.streaming) return;
-  const p = await api('/api/projects/' + state.project.id);
-  const vs = p.versions || [];
-  const cur = vs[vs.length - 1];
-  let target;
-  if (dir < 0) {
-    if (vs.length < 2) return;
-    target = vs[vs.length - 2].v;
-    redoStack.push(cur.v);
-  } else {
-    target = redoStack.pop();
-    if (!target) return;
-  }
+  await flushSaves();
+  const list = screenVersions();
+  const pos = versionPosition(list);
+  const target = list[pos + dir];
+  if (!target) return;
   try {
-    const r = await api('/api/projects/' + state.project.id + '/restore', { v: target });
+    // step: move through history without adding a "Restored" version.
+    const r = await api('/api/projects/' + state.project.id + '/restore', { v: target.v, step: true });
     state.project.artifact = { html: r.html, overrides: state.overrides };
     renderArtifact(r.html, true);
-    state.project.versions = (await api('/api/projects/' + state.project.id)).versions;
-    updateVersionBadge();
-    if (typeof loadHistory === 'function' && !$('panel-history').classList.contains('hidden')) loadHistory();
+    state.shownVersion = target.v;
+    await refreshVersions();
   } catch (e) { addMsg('error', 'Could not change version: ' + e.message); }
 }
 $('btn-undo').onclick = () => stepVersion(-1);
@@ -1361,7 +1423,6 @@ function setZoom(z) {
   // Zooming out widens the layout viewport: the page reflows as if the window
   // were bigger, then is drawn smaller, like a design tool's canvas zoom.
   wrap.style.zoom = String(z);
-  wrap.style.setProperty('--zoom', String(z));
   $('zoom-level').textContent = Math.round(z * 100) + '%';
 }
 $('zoom-in').onclick = () => setZoom(ZOOMS.find((v) => v > state.zoom + 0.001) || state.zoom);
@@ -1381,6 +1442,7 @@ function openPresent() {
   const ab = state.activeArtboard ? '?artboard=' + encodeURIComponent(state.activeArtboard) : '';
   $('present-frame').src = '/api/projects/' + state.project.id + '/export' + ab;
   ov.classList.remove('hidden');
+  $('present-close').focus();
   if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {});
 }
 function closePresent() {

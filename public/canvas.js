@@ -6,7 +6,6 @@
   window.__dhRuntime = true;
 
   var mode = 'view';
-  var hovered = null;
   var selected = null;
   var highlight = null;
   var styleEl = null;
@@ -61,7 +60,6 @@
     if (mode !== 'select') return;
     var el = e.target;
     if (!el || el.id === '__dh_highlight') return;
-    hovered = el;
     try { moveHighlight(el); } catch (_) {}
   }, true);
 
@@ -72,7 +70,6 @@
     e.stopPropagation();
     var el = e.target;
     if (!el || el.id === '__dh_highlight') return;
-    if (selected) selected.style.outline = '';
     selected = el;
     parent.postMessage(JSON.stringify({
       type: 'dh-selected',
@@ -85,7 +82,8 @@
   }, true);
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
+    // In arrange, Escape only deselects (handled there); elsewhere it leaves the mode.
+    if (e.key === 'Escape' && mode !== 'arrange') {
       parent.postMessage(JSON.stringify({ type: 'dh-escape' }), '*');
     }
   });
@@ -302,6 +300,8 @@
     arr.box.setPointerCapture(e.pointerId);
     arr.box.addEventListener('pointermove', onDrag);
     arr.box.addEventListener('pointerup', endDrag, { once: true });
+    // A cancelled pointer (touch scroll, lost capture) ends the drag too.
+    arr.box.addEventListener('pointercancel', endDrag, { once: true });
   }
 
   function snapAxis(values, targets, threshold) {
@@ -360,7 +360,10 @@
   }
 
   function endDrag() {
+    if (!arr.drag) return; // pointerup and pointercancel both end a drag; run once
     arr.box.removeEventListener('pointermove', onDrag);
+    arr.box.removeEventListener('pointerup', endDrag);
+    arr.box.removeEventListener('pointercancel', endDrag);
     var moved = arr.drag && arr.drag.moved;
     arr.drag = null;
     drawGuides([]);
@@ -468,7 +471,9 @@
       document.body.style.cursor = mode === 'select' ? 'crosshair' : mode === 'arrange' ? 'default' : '';
       hideHighlight();
       enableTextEdit(mode === 'edit');
-      if (mode !== 'arrange') selectArrange(null);
+      // Leaving arrange: its edits were saved as a version, so they are no
+      // longer something Ctrl+Z inside the frame should revert.
+      if (mode !== 'arrange') { selectArrange(null); arr.undo = []; }
     } else if (msg.type === 'dh-align') {
       align(msg.how);
     } else if (msg.type === 'dh-arrange-reset') {
@@ -528,5 +533,4 @@
     });
   }
 
-  parent.postMessage(JSON.stringify({ type: 'dh-ready' }), '*');
 })();

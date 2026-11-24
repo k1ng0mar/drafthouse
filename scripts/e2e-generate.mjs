@@ -7,15 +7,16 @@
  * Generation is slow (model round-trips plus fix rounds), so this prints a
  * heartbeat every 15 s and only screenshots when the stage actually changes.
  */
-import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-const require = createRequire(import.meta.url);
+import { findPlaywright, findChrome, launchArgs } from './pw.mjs';
 
+// A real run with a real model: it creates a project in whichever studio
+// DH_BASE points at (default: the one on 7749).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = require(path.join(ROOT, 'node_modules/playwright-core'));
-const CHROME = '/home/ubuntu/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome';
+const BASE = process.env.DH_BASE || 'http://127.0.0.1:7749';
+const { chromium } = findPlaywright() || (() => { console.error('playwright-core is not installed: run npm install'); process.exit(2); })();
 
 const BRIEF = (process.argv.find((a) => a.startsWith('--brief=')) || '').slice(8)
   || 'landing page for a night-shift bakery in Rotterdam that delivers fresh bread to hospital staff, just build it';
@@ -32,7 +33,7 @@ async function shot(page, name, opts = {}) {
   log(`shot ${path.basename(file)}`);
 }
 
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: findChrome(), args: launchArgs() });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + String(e).slice(0, 160)));
@@ -42,18 +43,15 @@ let generateRequests = 0;
 page.on('request', (r) => { if (r.url().includes('/api/generate')) generateRequests++; });
 
 log('opening studio');
-await page.goto('http://localhost:7749/', { waitUntil: 'networkidle' });
-await page.waitForTimeout(1000);
+await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 60000 });
 await shot(page, 'boot');
 
-await page.click('#composer-input');
-await page.fill('#composer-input', BRIEF);
+// The studio opens on its home screen: the brief starts a project from there.
+await page.fill('#home-input', BRIEF);
 await shot(page, 'brief-typed');
-
-log('waiting for Send to become enabled');
-await page.waitForFunction(() => document.querySelector('#btn-send') && !document.querySelector('#btn-send').disabled, null, { timeout: 30000 });
-await page.click('#btn-send');
-log('clicked Send');
+await page.click('#home-start');
+log('started from home');
 await page.waitForTimeout(2500);
 log('generate requests seen: ' + generateRequests);
 await shot(page, 'sent');
@@ -71,7 +69,7 @@ const readState = () => page.evaluate(() => {
     steps,
     progressTail: progress.slice(-160),
     bytes: doc.length,
-    projectId: (() => { try { return JSON.parse(sessionStorage.getItem('dh-project') || '{}').id || null; } catch { return null; } })(),
+    projectId: (location.hash.match(/^#\/p\/([\w-]+)/) || [])[1] || null,
     sending: q('#btn-send') ? q('#btn-send').disabled : null,
   };
 });

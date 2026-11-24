@@ -9,10 +9,13 @@ Every design is checked before you see it. A mechanical gate checks contrast, ov
 ## Quick start
 
 ```bash
-node server.js            # http://localhost:7749
+npm install               # one optional package: playwright-core (rendering)
+node server.js            # http://127.0.0.1:7749
 ```
 
-Requires Node 18+. There are no runtime dependencies and no build step. The server binds to `127.0.0.1`; set `PORT` to change the port.
+Requires Node 20 or newer and, for rendering, Chrome or Chromium. There is no build step. Without `playwright-core` the studio still runs, but the rendered checks, PDF, PowerPoint, screenshot review and website import are unavailable, and every design carries a `render-unverified` note.
+
+The server listens on `127.0.0.1` only, on purpose: it has no login, and it can run agent CLIs on your behalf. Do not put it behind a proxy or bind it to another interface.
 
 On first run, setup asks who should do the design work:
 
@@ -45,8 +48,8 @@ Open briefs start with a short interview instead of a guess: numbered questions,
 
 Attach files with the Attach button, by dropping them on the chat panel or home prompt, or by pasting.
 
-- **Images** (PNG, JPG, WebP, GIF, SVG, up to 10 MB) go to the model as pixels. The model decides from what the image shows and what you say: a logo or product photo is placed in the design, and a screenshot is used as a layout reference. SVGs with scripts are refused.
-- **Documents** (DOCX, PPTX, XLSX, TXT, MD, CSV, JSON, HTML, up to 15 MB) are read as text and used as the content source: paragraphs and headings from Word, slide text and notes from PowerPoint, sheets as rows from Excel. Office files are read directly from their XML, with no extra dependencies.
+- **Images** (PNG, JPG, WebP, GIF, SVG, up to 10 MB) go to the model as pixels. The model decides from what the image shows and what you say: a logo or product photo is placed in the design, and a screenshot is used as a layout reference. SVGs with scripts, event handlers, embedded HTML or `javascript:` links are refused.
+- **Documents** (DOCX, PPTX, XLSX, TXT, MD, CSV, TSV, JSON, HTML, CSS, XML, YAML, up to 15 MB) are read as text and used as the content source: paragraphs and headings from Word, slide text and notes from PowerPoint, sheets as rows from Excel. Office files are read directly from their XML, with no extra dependencies.
 
 A model that can't read images still gets the file names, and the chat tells you so. Set a vision model to use images properly. Harness CLIs get the files copied into their sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
 
@@ -55,17 +58,17 @@ A model that can't read images still gets the file names, and the chat tells you
 - **Chat:** describe the change.
 - **Comment mode:** click an element and say what to change about it.
 - **Edit text mode:** type directly on the canvas.
-- **Arrange mode:** click an element to select it, drag it to move, and use the handles to resize. Moves snap to the parent's edges and centre and to sibling edges. Shift locks the axis, Alt turns snapping off, arrow keys nudge, Tab selects the parent, and Ctrl+Z undoes. The toolbar aligns the element left, centre, right, top, middle or bottom within its parent. Changes are saved as plain inline CSS (`translate`, `width`, `height`) and recorded as one version when you leave the mode. Later refinements keep them.
+- **Arrange mode:** click an element to select it, drag it to move, and use the handles to resize. Moves snap to the parent's edges and centre and to sibling edges. Shift locks the axis, Alt turns snapping off, arrow keys nudge, Tab selects the parent, and Ctrl+Z undoes. The toolbar aligns the element left, centre, right, top, middle or bottom within its parent. Changes are saved as plain inline CSS (`translate`, `width` and `height`, plus `max-width: none` and `flex-shrink: 0` on resized elements so the new size holds) and recorded as one version when you leave the mode. Later refinements keep them.
 - **Tweaks:** each design declares 3 to 6 sliders for the values that shape it most, such as hero spacing, accent colour or column count. Each slider is a CSS custom property, so moving it is instant and needs no model call. Designs without declared sliders get them from their `:root` colour and size variables. Four page-wide sliders (text size, hue, corner radius, content width) sit below. Values are saved and baked into every export.
 - **Props:** generated pages can declare editable fields (text, links, show/hide sections) that you change in a panel without a model call.
-- **History:** every model write is saved as a version you can restore.
+- **History, undo and redo:** every model write and every arrange session is a version (the last 20 per project are kept). Undo and redo in the toolbar step through the current screen's versions; History lists them all and restores any one onto the screen it came from.
 
 ## Look and brand
 
 Design systems are injected into every generate and refine call as hard constraints. There are four ways to make one:
 
-- **From a website:** headless Chromium opens the URL and measures what it actually paints: the page ground by area, text colours by amount of text, the filled call-to-action, link colour, borders, fonts, type sizes and corner radius.
-- **From a repo:** a GitHub URL (including `/tree/<branch>/<folder>` links), any https git URL, or a local folder. The studio shallow-clones it with hooks disabled, then reads CSS custom properties, SCSS and LESS variables, Tailwind config, design token JSON and theme files. It also lists component names from the source tree. Private repos work if git on this machine has credentials.
+- **From a website:** headless Chromium opens the URL and measures what it actually paints: the page ground by area, text colours by amount of text, the filled call-to-action, link colour, borders, fonts, type sizes and corner radius. Only public sites can be imported: addresses on this machine or the local network are refused (see `DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS`).
+- **From a repo:** a GitHub URL (including `/tree/<branch>/<folder>` links, branch names with slashes too), any https git URL, or a folder inside your home directory. The studio shallow-clones over https only, with hooks and submodules off, then reads CSS custom properties, SCSS and LESS variables, Tailwind config, design token JSON and theme files. It also lists component names from the source tree. Private repos work if git on this machine has credentials.
 - **Describe a brand** and the model writes the tokens.
 - **Paste CSS** and colours, fonts and radius are extracted.
 
@@ -85,7 +88,7 @@ The studio's own interface has four themes: Folio, Paper, Noir and Slate.
 
 All formats start from the same document: props applied, slider values baked in, attachments inlined.
 
-- **HTML:** one standalone file for the current screen, or every screen in a tabbed file.
+- **HTML:** one standalone file for the current screen. (Every screen in one tabbed file is available at `GET /api/projects/<id>/export/all`.)
 - **PDF:** slide decks export one 1920×1080 page per slide. One-pagers print to A4 using their own print rules. Other screens become one tall page that matches the canvas.
 - **PowerPoint:** every screen as slides. Decks split into their frames (`<section data-slide>`). Each slide is the rendered slide with its text removed, used as the background, plus native text boxes where the text was. The deck looks like the design and the words stay editable in PowerPoint, Keynote and Google Slides.
 - **Folder (ZIP):** one HTML file per screen, images as real files under `assets/`, an index that tabs between screens, and `HANDOFF.md`.
@@ -111,7 +114,37 @@ curl -s localhost:7749/api/harness/generate -H 'content-type: application/json' 
   -d '{"brief":"a pricing page for a coffee subscription","name":"Coffee"}' | jq -r .html
 ```
 
+The MCP server talks to the studio at `DRAFTHOUSE_URL` (default `http://127.0.0.1:7749`), so the studio must be running.
+
 **The other direction.** The studio can also run an installed agent CLI (`claude -p`, `codex exec`, `opencode run` and others) as its generator. Each run happens in a throwaway sandbox directory, so the agent can't touch studio source. Those runs use your own login in that CLI, and that tool's terms apply.
+
+## Configuration
+
+Everything has a working default; these environment variables change it.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `7749` | Port the studio listens on (always on `127.0.0.1`). |
+| `DRAFTHOUSE_DATA` | `./data` | Where projects, design systems and `config.json` live. |
+| `DRAFTHOUSE_URL` | `http://127.0.0.1:7749` | Studio address used by `mcp-server.js`. |
+| `DRAFTHOUSE_MCP_TIMEOUT_MS` | `900000` | How long the MCP server waits for one studio call. |
+| `DRAFTHOUSE_PW_PATH` | (unset) | A `node_modules` folder holding `playwright-core`, tried first. |
+| `DH_CHROME` | auto | Path to the Chrome or Chromium binary. |
+| `DH_CHROME_NO_SANDBOX` | (unset) | `1` turns Chrome's sandbox off. Only for containers that require it; it is off automatically when running as root. |
+| `DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS` | (unset) | `1` lets website and repo imports reach intranet addresses. |
+| `DRAFTHOUSE_IMPORT_ROOTS` | (unset) | Extra folders, separated like `PATH`, that local repo imports may read besides your home directory. |
+
+Model providers, the chosen harness and the review model are set in the studio (setup and Settings) and stored in `data/config.json`, which is written with mode 600 on every save. The browser only ever sees keys masked (first four and last two characters). A saved key is dropped if its provider's base URL changes, and the studio says so.
+
+## Security model
+
+The studio has no accounts: it trusts whoever can reach `127.0.0.1:<PORT>`. What it defends against is other websites open in the same browser, and untrusted content (model-written designs, uploaded files, imported sites and repos).
+
+- **Other websites:** requests whose `Host` name is not `127.0.0.1`, `localhost` or `[::1]` are refused, which defeats DNS rebinding (any port is fine, so SSH forwards work). Writes from another origin and cross-site API requests (by `Sec-Fetch-Site`) are refused; the one exception is loading attachment images, because designs render in an opaque-origin sandbox. The studio page cannot be framed.
+- **Designs:** the canvas, thumbnails and Present run designs in sandboxed iframes, and exported HTML is served with `Content-Security-Policy: sandbox`, so a design's scripts never get the studio's origin. Headless renders (gate, screenshots, PDF, PowerPoint) are offline: only inline content and the Fontshare and Google Fonts hosts load.
+- **Uploads:** Office files go through a ZIP reader that checks sizes, offsets, overlaps and CRCs, and XML is scanned in linear time, so hostile files fail fast instead of stalling the server. Attachments are served with a sandbox CSP and `nosniff`.
+- **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser also refuses subresource requests to such hosts. Redirect hops inside the browser are not re-checked. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
+- **Harnesses:** an agent CLI runs in a fresh temporary directory that is deleted afterwards, and is stopped when you close the tab. It runs with your environment and its own login, so it can do whatever that CLI can do (Copilot CLI is started with `--allow-all-tools`). Choose harnesses you trust.
 
 ## Layout
 
@@ -127,8 +160,12 @@ lib/types.js       artifact types and their build contracts
 lib/directions.js  visual directions
 lib/palettes.js    colour palettes
 lib/typography.js  type pairings
+lib/compose.js     composes system + direction + palette + type + tint into one system
+lib/oklch.js       colour maths (OKLCH, WCAG contrast); the one place it lives
+lib/profile.js     which gate rule families apply to which artifact type
 lib/designsystem.js  design systems: builtin, generated, CSS import
 lib/dsimport.js    design systems from a live site or a repo
+lib/netguard.js    refuses private and loopback addresses for imports
 lib/attachments.js uploads: storage, prompt parts, inlining
 lib/extract.js     DOCX, PPTX, XLSX and text extraction, image sizes
 lib/zip.js         ZIP reader and writer on node:zlib
@@ -139,19 +176,35 @@ lib/props.js       editable props
 lib/handoff.js     HANDOFF.md builder
 lib/adapters.js    drives installed agent CLIs
 lib/store.js       disk storage under data/
-scripts/           tests and audits
+scripts/           render workers (gate-render, shot, export-render, site-tokens, pw), tests, audits
+scripts/fixtures/  test files and the browser suite's seed data (e2e-data/)
 ```
+
+A request goes `server.js` route → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `server.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs, up to three fix rounds, and the critic → the result lands on the active screen (`landArtifact`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
 
 Projects, design systems and provider config live in `data/`, which is git-ignored. `data/config.json` holds API keys and is written with mode 600.
 
 ## Tests
 
 ```bash
-npm run test:all                    # formats, gate tells, gate profiles, props, handoff, token AA
-node scripts/e2e-ui.mjs             # browser suite against a running studio
-DH_BASE=http://localhost:7750 node scripts/e2e-ui.mjs   # against another port
+npm test                 # unit and HTTP tests, about a minute (needs Chrome for one render case)
+npm run test:e2e         # browser suite: starts its own studio on a spare port with seed data
+npm run test:all         # both
+npm run walkthrough      # a real generation with a real model against the studio on 7749
 ```
 
-The browser suite covers the home screen, starting a project from it (with a stubbed model stream), uploads, arrange mode, the Tune panel, every export format, the interview and the design system dialog, plus the existing layout, theme and contrast checks. It uses two fixture projects (`DH_PROJECT` overrides one). The arrange and upload tests write to them and put them back, so run the suite against a copy of your data: `DRAFTHOUSE_DATA=/tmp/dh-data PORT=7750 node server.js`.
+`npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, gate profiles, props, handoff, and the token contrast audit.
 
-The browser tests need `playwright-core` (`npm install`) and a local Chromium. Screenshots go to `shots/`, which is git-ignored.
+The browser suite copies `scripts/fixtures/e2e-data` into a temporary folder, starts `server.js` on it, and stubs the model stream where a test needs one, so it never touches your projects. It covers the home screen and starting a project from it, uploads, arrange, Tweaks, the props panel, every export format, the interview and the design system dialog, and the layout, theme, focus and contrast checks. To run it against a studio you started yourself, set `DH_BASE`; port 7749 is refused unless `DH_ALLOW_LIVE=1`, because the suite edits and restores its fixtures. Screenshots go to `shots/`, which is git-ignored.
+
+## Troubleshooting
+
+- **Every design says `render-unverified`.** `playwright-core` or Chrome is missing. Run `npm install`, install Chrome or Chromium, or point `DH_CHROME` at the binary. In a container running as root, Chrome needs `--no-sandbox`, which the studio adds automatically for root.
+- **Renders take minutes.** The project folder is on a slow or synced drive. The server caches `playwright-core` in `~/.cache/drafthouse/pw` at start; run `npm run pw:cache` once if the cache is missing.
+- **`config.json is not valid JSON` at start.** The studio refuses to overwrite a damaged config, because it holds your keys. Fix the file or move it away and run setup again.
+- **403 "Unknown Host header".** Open the studio at `http://127.0.0.1:<PORT>` or `http://localhost:<PORT>`. Other hostnames are refused on purpose.
+- **A harness never answers.** Each harness run times out after 15 minutes. Check that the CLI works on its own (`hermes -z "hi"`, `claude -p`), and that its login has not expired.
+
+## Contributing
+
+There are no runtime dependencies to add, and the intent is to keep it that way: Node's standard library on the server, plain browser JavaScript in `public/`. Before sending a change, run `npm run test:all`. When you fix a defect, add a check to `scripts/regressions.test.mjs` that fails without the fix. Code style is the existing one: two-space indent, single quotes, comments that explain why rather than what.

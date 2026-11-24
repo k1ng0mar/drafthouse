@@ -42,9 +42,9 @@ function setAppView(view) {
 }
 
 async function showHome() {
+  if (state.project) leaveProject();
   setAppView('home');
   document.title = 'Drafthouse Studio';
-  sessionStorage.removeItem('dh-project');
   state.project = null;
   delete document.documentElement.dataset.project;
   renderModelChip();
@@ -97,22 +97,20 @@ async function renderHomeProjects() {
   drawProjects();
 }
 
+/** Build the project cards once per load or layout change; search only hides and shows them. */
 function drawProjects() {
   const host = $('home-projects');
-  const q = $('lib-search').value.trim().toLowerCase();
-  const list = projectCache.filter((p) => !q || p.name.toLowerCase().includes(q) || (TYPE_LABEL[p.type] || '').toLowerCase().includes(q));
+  thumbObserver.disconnect();
   host.className = 'home-projects ' + home.layout;
   host.textContent = '';
-  if (!list.length) {
-    const p = document.createElement('p');
-    p.className = 'home-empty';
-    p.textContent = q ? `No projects match “${q}”.` : 'Your projects will show up here.';
-    host.appendChild(p);
-    return;
-  }
-  for (const pr of list.slice(0, 60)) {
+  const empty = document.createElement('p');
+  empty.className = 'home-empty';
+  empty.id = 'home-projects-empty';
+  host.appendChild(empty);
+  for (const pr of projectCache.slice(0, 60)) {
     const card = document.createElement('article');
     card.className = 'project-card';
+    card.dataset.search = (pr.name + ' ' + (TYPE_LABEL[pr.type] || '')).toLowerCase();
     const link = document.createElement('a');
     link.href = '#/p/' + pr.id;
     link.className = 'project-thumb';
@@ -157,6 +155,20 @@ function drawProjects() {
     card.append(link, meta);
     host.appendChild(card);
   }
+  filterProjects();
+}
+
+function filterProjects() {
+  const q = $('lib-search').value.trim().toLowerCase();
+  let shown = 0;
+  for (const card of $('home-projects').querySelectorAll('.project-card')) {
+    const on = !q || card.dataset.search.includes(q);
+    card.hidden = !on;
+    if (on) shown++;
+  }
+  const empty = $('home-projects-empty');
+  empty.hidden = shown > 0;
+  empty.textContent = q ? `No projects match “${q}”.` : 'Your projects will show up here.';
 }
 
 function swatchFor(s) {
@@ -360,7 +372,8 @@ function renderHomeTray() {
 
 function addHomeFiles(list) {
   for (const f of list || []) {
-    if (f.size > ATTACH_MAX) { alert(`${f.name} is over the 15 MB limit.`); continue; }
+    const tooBig = sizeProblem(f);
+    if (tooBig) { alert(`${f.name}: ${tooBig}.`); continue; }
     home.files.push(f);
   }
   renderHomeTray();
@@ -454,7 +467,7 @@ $('tpl-toggle').onclick = () => {
   $('tpl-grid').hidden = !open;
 };
 for (const b of document.querySelectorAll('.lib-tab')) b.onclick = () => setLib(b.dataset.lib);
-$('lib-search').addEventListener('input', drawProjects);
+$('lib-search').addEventListener('input', filterProjects);
 $('lib-grid').onclick = () => setLayout('grid');
 $('lib-list').onclick = () => setLayout('list');
 {
