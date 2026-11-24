@@ -112,6 +112,23 @@ on Hermes router, OpenRouter, OpenAI, vLLM, Ollama, LM Studio — no code change
   a draft token set.
 - The active system is injected into every generate/refine call as a hard constraint.
 
+### Colour and type are separate axes
+
+A pairing is not a design system. Directions supply structure and posture; colour
+comes from `lib/palettes.js` (10 palettes) and typography from `lib/typography.js`
+(6 Fontshare pairings). Any palette can be worn with any pairing — Carbon/Cobalt
+with Gambetta, or Petrol/Persimmon with Cabinet Grotesk. Pick both in the composer
+row, or leave them blank for the direction's default.
+
+Typography presets carry more than font names: the weights each family actually
+ships, a concrete scale in rem, what the pairing is for, and its licence record.
+Fonts load from the Fontshare API (`api.fontshare.com`); Drafthouse never bundles
+or redistributes the files. Licences are **ITF FFL 2.0** — free for commercial use,
+web embedding and self-hosting allowed, redistribution of files not allowed.
+
+`scripts/audit-tokens.js` fails the build if any direction, palette or user design
+system drops below WCAG AA on text/background pairs.
+
 ## API reference
 
 | Route | Purpose |

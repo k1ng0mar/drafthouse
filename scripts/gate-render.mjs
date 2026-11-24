@@ -147,7 +147,24 @@ try {
       const blurry = /blur\(/.test(el.innerHTML) || /filter:\s*blur/.test(el.innerHTML);
       panels.push({ h: Math.round(r.height), w: Math.round(r.width), text: words.slice(0, 40), blurry });
     }
-    return { ...out, lowContrast: out.lowContrast, clipped: out.clipped, tiny: out.tiny, panels, lefts: out.lefts };
+    // The colour a viewer actually sees: the largest-area opaque paint in the
+    // document, not just <body>. A cream wrapper over a dark body is the same
+    // mistake as a cream body.
+    const areas = new Map();
+    const docH = Math.max(1, document.documentElement.scrollHeight);
+    const docW = Math.max(1, document.documentElement.scrollWidth);
+    for (const el of [document.documentElement, document.body, ...document.querySelectorAll('body *')]) {
+      const cs = getComputedStyle(el);
+      const rgb = parseRgb(cs.backgroundColor);
+      if (!rgb || (cs.backgroundColor || '').includes('rgba') && /rgba\([^)]*,\s*0(\.0+)?\s*\)/.test(cs.backgroundColor)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < docW * 0.5 || r.height < 40) continue;
+      const key = rgb.join(',');
+      areas.set(key, Math.max(areas.get(key) || 0, r.width * Math.min(r.height, docH)));
+    }
+    let dominant = null, best = 0;
+    for (const [key, area] of areas) if (area > best) { best = area; dominant = key.split(',').map(Number); }
+    return { ...out, lowContrast: out.lowContrast, clipped: out.clipped, tiny: out.tiny, panels, lefts: out.lefts, words: (document.body.innerText || '').trim().split(/\s+/).filter(Boolean).length, ground: toHex(dominant || parseRgb(getComputedStyle(document.body).backgroundColor) || [255, 255, 255]) };
   });
   };
 
@@ -160,6 +177,10 @@ try {
 
   const emit = (r, width) => {
     const at = width === 1280 ? '' : ` (at ${width}px)`;
+    if (r.words != null && r.words < 25) {
+      add('P0', 'render-empty', `Only ${r.words} words of visible text render. The page is empty — check for an unclosed <style>/<script> or content that never made it into the document.`);
+      return;
+    }
     if (r.overflowX) add('P0', 'render-overflow-x', `Page scrolls sideways${at}. Something is wider than the viewport.`);
     for (const c of r.lowContrast.slice(0, width === 1280 ? 6 : 3)) {
       const fix = c.fg && c.bg ? ` Colour pair: text ${c.fg} on ${c.bg}.` : '';
@@ -190,7 +211,7 @@ try {
   emit(result, 1280);
   emit(narrow, 900);
 
-  console.log(JSON.stringify({ ok: true, findings }));
+  console.log(JSON.stringify({ ok: true, findings, ground: result.ground }));
 } catch (e) {
   console.log(JSON.stringify({ ok: false, why: String(e.message).slice(0, 200), findings: [] }));
 }

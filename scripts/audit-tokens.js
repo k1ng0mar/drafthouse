@@ -5,6 +5,7 @@ const gate = require('../lib/gate');
 const directions = require('../lib/directions');
 const designsystem = require('../lib/designsystem');
 const store = require('../lib/store');
+const palettes = require('../lib/palettes');
 
 const PAIRS = [['text', 'background'], ['muted', 'background'], ['text', 'surface'], ['accentText', 'accent']];
 let bad = 0;
@@ -27,5 +28,12 @@ const systems = (() => {
 })();
 if (!systems.length) check('system', 'default', ((designsystem.DEFAULT_SYSTEM || {}).tokens || {}).colors || {});
 for (const s of systems) check('system', s.id, (s.tokens || {}).colors || {});
+// Palettes are an independent axis: each must stand on its own for AA.
+for (const p of palettes.list()) {
+  check('palette', p.id, {
+    text: p.tokens.text, muted: p.tokens.muted, background: p.tokens.bg,
+    surface: p.tokens.surface, accentText: p.tokens.accentText, accent: p.tokens.accent,
+  });
+}
 console.log(bad ? `${bad} failing pair(s)` : 'All tokens pass AA');
 process.exit(bad ? 1 : 0);

@@ -55,6 +55,8 @@ function extractHtml(text) {
 /* ---------- state ---------- */
 const state = {
   project: null,
+  palette: null,
+  typography: null,
   systems: [],
   config: null,
   mode: 'view',        // canvas interaction mode
@@ -272,7 +274,7 @@ async function generate(brief) {
   const fullBrief = Object.keys(choices).length
     ? `${brief}\n\n(Direction: ${Object.values(choices).join('; ')})`
     : brief;
-  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined }, note);
+  await runGenStream('/api/generate', { brief: fullBrief, projectId: state.project && state.project.id, designSystemId: currentSystemId(), type: state.type || undefined, variants: state.variants > 1 ? state.variants : undefined, adapter: state.config && state.config.driver || undefined, palette: state.palette || undefined, typography: state.typography || undefined }, note);
 }
 
 /* ---------- variant compare: A / B / C switcher ---------- */
@@ -651,9 +653,62 @@ async function loadAdapters() {
   updateBadge();
 }
 
+/* ---------- design axes: colour and type are independent choices ---------- */
+async function initAxes() {
+  const pal = $('pick-palette');
+  const typ = $('pick-typography');
+  if (!pal || !typ) return;
+  try {
+    const res = await fetch('/api/axes');
+    const data = await res.json();
+    for (const p of data.palettes) {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.name + (p.mode === 'dark' ? ' · dark' : '');
+      pal.appendChild(o);
+    }
+    for (const t of data.typography) {
+      const o = document.createElement('option');
+      o.value = t.id;
+      o.textContent = t.name;
+      typ.appendChild(o);
+    }
+    if (data.license) {
+      $('axis-license').textContent = data.license.id + ' · ' + data.license.source;
+      $('axis-license').title = 'Fonts load from the Fontshare API. ' + data.license.url;
+    }
+  } catch { /* axes are optional; direction defaults still apply */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem('dh-axes') || '{}');
+    if (saved.palette) { pal.value = saved.palette; state.palette = saved.palette; }
+    if (saved.typography) { typ.value = saved.typography; state.typography = saved.typography; }
+  } catch {}
+  const save = () => {
+    localStorage.setItem('dh-axes', JSON.stringify({ palette: pal.value || '', typography: typ.value || '' }));
+    state.palette = pal.value || null;
+    state.typography = typ.value || null;
+    if (state.project) applyAxesToProject();
+  };
+  pal.addEventListener('change', save);
+  typ.addEventListener('change', save);
+}
+
+/** Persist the chosen axes on the project so refinements keep them. */
+async function applyAxesToProject() {
+  if (!state.project) return;
+  try {
+    await fetch('/api/projects/' + state.project.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ palette: state.palette, typography: state.typography }),
+    });
+  } catch {}
+}
+
 async function boot() {
   try {
     state.config = await api('/api/config');
+    initAxes();
     await loadSystems();
     // Adapter detection probes slow CLIs (~25s worst case) — don't block the
     // UI on it; the badge updates when the scan lands (server caches it).

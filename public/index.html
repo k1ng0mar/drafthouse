@@ -86,6 +86,15 @@
           </div>
           <textarea id="composer-input" rows="3" aria-label="Describe what you want to create"
         placeholder="Describe what you want to create…"></textarea>
+          <div id="axes-bar" class="axes-bar" aria-label="Design axes">
+            <label class="axis"><span>Palette</span>
+              <select id="pick-palette"><option value="">direction default</option></select>
+            </label>
+            <label class="axis"><span>Type</span>
+              <select id="pick-typography"><option value="">direction default</option></select>
+            </label>
+            <span id="axis-license" class="axis-license"></span>
+          </div>
           <div id="composer-bar">
             <span id="context-chip" class="chip hidden"></span>
             <button id="btn-variants" class="ghost" title="Generate 3 different takes to compare" aria-pressed="false">3 takes</button>

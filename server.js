@@ -17,6 +17,9 @@ const critic = require('./lib/critic');
 const types = require('./lib/types');
 const adapters = require('./lib/adapters');
 const directions = require('./lib/directions');
+const compose = require('./lib/compose');
+const typography = require('./lib/typography');
+const palettes = require('./lib/palettes');
 
 const PORT = Number(process.env.PORT || 7749);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -89,6 +92,11 @@ let adapterCache = null;
 let adapterCacheAt = 0;
 
 const routes = [
+  ['GET /api/axes', async (req, res) => send(res, 200, {
+    palettes: palettes.list(),
+    typography: typography.list(),
+    license: { source: typography.SOURCE, id: typography.LICENSE, url: typography.LICENSE_URL },
+  })],
   ['GET /api/config', async (req, res) => send(res, 200, store.maskConfig(store.loadConfig()))],
 
   /* Setup wizard: detect installed agent harnesses (binaries + config dirs)
@@ -394,6 +402,14 @@ const routes = [
     send(res, 200, store.createProject(body.name, body.designSystemId));
   }],
 
+  ['PATCH /api/projects/:id', async (req, res, params) => {
+    const project = store.loadProject(params.id);
+    const body = await readBody(req);
+    if (body.palette !== undefined) project.palette = body.palette || null;
+    if (body.typography !== undefined) project.typography = body.typography || null;
+    store.saveProject(project);
+    send(res, 200, { ok: true, palette: project.palette || null, typography: project.typography || null });
+  }],
   ['GET /api/projects/:id', async (req, res, params) => {
     try { send(res, 200, projectForClient(store.loadProject(params.id))); }
     catch { send(res, 404, { error: 'Project not found' }); }
@@ -617,7 +633,10 @@ async function handleRefine(req, res) {
       store.saveProject(project);
       sse(res, { type: 'chat', text: full, projectId: project.id });
     } else {
-      const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '');
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, project.designSystemId, (e) => sse(res, e), project.direction, body.comment || body.text || '', {
+        paletteId: body.palette || project.palette || null,
+        typographyId: body.typography || project.typography || null,
+      });
       const { html, suggestions } = extractSuggestions(gated);
       const ab = landArtifact(project, html, mergeOverrides(project.artifact.overrides, body.overrides));
       ab.gate = report; ab.critic = criticReport;
@@ -730,11 +749,15 @@ async function turnForHtml(messages, opts) {
   return { full, html: null };
 }
 
-async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
-  const dir = designSystemId ? null : directions.byId(directionId);
-  const system = dir
-    ? { name: dir.label, tokens: dir.tokens, guidance: dir.posture.join('; ') }
-    : designsystem.get(designSystemId);
+async function gateLoop(html, designSystemId, sseFn, directionId, brief, opts = {}) {
+  // Colour, type and structure are separate axes; the gate must judge the same
+  // composition the prompt was built from.
+  const { system } = compose.composeSystem({
+    designSystemId,
+    directionId,
+    paletteId: opts.paletteId,
+    typographyId: opts.typographyId,
+  });
   let report = await gate.run(html, system);
   let rounds = 1;
   if (sseFn) sseFn({ type: 'gate', status: 'checked', report: { ...report, rounds } });
@@ -743,8 +766,16 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
      get one fix round (they are habits, not blockers). If P0s still stand
      after the loop, the binding block below delivers the design flagged. */
   const MAX_GATE_ROUNDS = 3;
-  // Mechanical first: if the render pass named exact colour pairs, repair them
-  // deterministically (no model call) and re-check before spending a round.
+  // Mechanical first: structure and colour problems are repaired without a
+  // model call, then re-checked before spending a round. No automatic repair
+  // may increase the number of P0s.
+  const structFix = gate.autoFixStructure(html);
+  if (structFix.changed) {
+    html = structFix.html;
+    rounds++;
+    report = await gate.run(html, system);
+    if (sseFn) sseFn({ type: 'gate', status: 'auto-fixed', report: { ...report, rounds, changes: structFix.changes } });
+  }
   const auto = gate.autoFixContrast(html, report.findings);
   if (auto.changed) {
     const before = report;
@@ -764,7 +795,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
     if (!hasP0 && !hasP1) break;        // clean
     if (!hasP0 && rounds >= 2) break;   // P1-only: one fix round is enough
     try {
-      const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
+      const fixMessages = prompt.gateFixMessages(html, report.findings, designSystemId, directionId, opts);
       const fixed = await modelTurn(fixMessages, { temperature: 0.3 });
       const fixedHtml = gateway.extractHtml(fixed);
       if (!fixedHtml) break;
@@ -829,7 +860,7 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
           if (!report.pass && report.findings.some((f) => f.severity === 'P0')) {
             // Polish regressed mechanics: one specialized gate-fix round,
             // then revert to the pre-critic html if it still fails.
-            const fixMsgs = prompt.gateFixMessages(html, report.findings, designSystemId, directionId);
+            const fixMsgs = prompt.gateFixMessages(html, report.findings, designSystemId, directionId, opts);
             const fixed2 = await gateway.chatStream(modelCfg(), fixMsgs, { temperature: 0.3 });
             const fixed2Html = gateway.extractHtml(fixed2);
             if (fixed2Html) {
@@ -943,14 +974,17 @@ async function handleGenerate(req, res) {
   const n = Math.max(1, Math.min(3, Number(body.variants) || 1));
   try {
     claimProject(proj.id);
-    await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter);
+    await runGenerate(res, proj, body.brief, body.designSystemId || proj.designSystemId, null, n, body.adapter, {
+      paletteId: body.palette || body.paletteId || proj.palette || null,
+      typographyId: body.typography || body.typographyId || proj.typography || null,
+    });
   } finally { releaseProject(proj.id); }
 }
 
 /* Shared generate pipeline: stream, interview-check, gate, version.
    variants > 1 → run the brief N times; each result lands as its own version
    ("Variant A/B/C") and its own `variant` SSE event, then a final done. */
-async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1, adapterId = null) {
+async function runGenerate(res, project, brief, dsId, directionId, variantCount = 1, adapterId = null, axes = {}) {
   const acc = deltaHandler(res);
   sseStart(res);
   // Abort the model call when the browser hangs up — otherwise a closed tab
@@ -970,7 +1004,11 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const dsLocked = dsId || (designsystem.get(project.designSystemId) && project.designSystemId !== 'default');
       const dirId = directionId || project.direction || (dsLocked ? null : (directions.inferFromBrief(brief) || {}).id) || null;
       if (!project.type) project.type = (types.inferFromBrief(brief) || {}).id || null;
-      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type);
+      const paletteId = axes.paletteId || project.palette || null;
+      const typographyId = axes.typographyId || project.typography || null;
+      if (paletteId) project.palette = paletteId;
+      if (typographyId) project.typography = typographyId;
+      const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type, { paletteId, typographyId });
       const { full, html: html0 } = await turnForHtml(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
       const form = extractForm(full);
       if (form) {
@@ -997,7 +1035,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       }
       project.pendingForm = null;
       const dirUsed = directionId || project.direction;
-      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief);
+      const { html: gated, report, critique: criticReport } = await gateLoop(html0, dsId, (e) => sse(res, e), dirUsed, brief, { paletteId, typographyId });
       const { html, suggestions } = extractSuggestions(gated);
       const isCurrent = i === variantCount - 1;
       // Land into the active artboard, then snapshot.
