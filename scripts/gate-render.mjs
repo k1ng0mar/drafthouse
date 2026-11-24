@@ -57,8 +57,11 @@ try {
   await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
   await page.waitForTimeout(400); // fonts / layout settle
 
-  const result = await page.evaluate(() => {
-    const out = { overflowX: false, lowContrast: [], clipped: [], tiny: [] };
+  const probe = async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(300);
+    return await page.evaluate(() => {
+    const out = { overflowX: false, lowContrast: [], clipped: [], tiny: [], lefts: [] };
     const doc = document.scrollingElement || document.documentElement;
     if (doc.scrollWidth > doc.clientWidth + 2) out.overflowX = true;
 
@@ -72,8 +75,17 @@ try {
       return 'rgb(255, 255, 255)';
     }
     function parseRgb(s) {
-      const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      return m ? [+m[1], +m[2], +m[3]] : null;
+      const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+      return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+    }
+    // Composite a possibly translucent colour over an opaque background —
+    // rgba(255,255,255,.5) on black is mid-grey, not white.
+    function over(fg, bg) {
+      const a = fg.length > 3 ? fg[3] : 1;
+      return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a)));
+    }
+    function toHex(rgb) {
+      return '#' + rgb.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
     }
     function lum([r, g, b]) {
       const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
@@ -103,35 +115,80 @@ try {
       const fg = parseRgb(cs.color);
       const bg = parseRgb(effectiveBg(el));
       if (fg && bg) {
-        const cr = ratio(fg, bg);
+        const solid = over(fg, bg);
+        const cr = ratio(solid, bg);
         const size = parseFloat(cs.fontSize);
         const bold = Number(cs.fontWeight) >= 600;
         const large = size >= 24 || (size >= 18.66 && bold);
         const need = large ? 3 : 4.5;
-        if (cr < need) out.lowContrast.push({ text: where, ratio: +cr.toFixed(2), need, size: +size.toFixed(1) });
+        const cls = String(el.className || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => '.' + c).join('');
+        const sel = el.tagName.toLowerCase() + cls;
+        if (cr < need) out.lowContrast.push({ text: where, sel, ratio: +cr.toFixed(2), need, size: +size.toFixed(1), fg: toHex(solid), bg: toHex(bg) });
       }
       if (el.scrollWidth > el.clientWidth + 3 && cs.overflowX !== 'visible' && r.width < document.documentElement.clientWidth) {
         out.clipped.push({ text: where, by: el.scrollWidth - el.clientWidth });
       }
       const fs = parseFloat(cs.fontSize);
       if (fs < 11 && fs > 0) out.tiny.push({ text: where, size: +fs.toFixed(1) });
+      out.lefts.push(Math.round(r.left));
     }
-    return out;
+    // Blurry gradient panels standing in for artwork: a large gradient area
+    // with no real content. This is the "designed field" that reads as a
+    // placeholder — it survives the static gate (one gradient is allowed).
+    const panels = [];
+    for (const el of document.querySelectorAll('div, section, figure, header')) {
+      const cs = getComputedStyle(el);
+      if (!/gradient/.test(cs.backgroundImage)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height < 200 || r.width < 320) continue;
+      if (el.querySelector('img, svg, video, canvas')) continue;
+      const words = (el.textContent || '').trim();
+      if (words.length > 48) continue;
+      const blurry = /blur\(/.test(el.innerHTML) || /filter:\s*blur/.test(el.innerHTML);
+      panels.push({ h: Math.round(r.height), w: Math.round(r.width), text: words.slice(0, 40), blurry });
+    }
+    return { ...out, lowContrast: out.lowContrast, clipped: out.clipped, tiny: out.tiny, panels, lefts: out.lefts };
   });
+  };
+
+  // Two widths: design requirements say 360–1600. Desktop alone misses the
+  // narrow layouts where gutters and stacking actually break.
+  const result = await probe(1280);
+  const narrow = await probe(900);
 
   await browser.close();
 
-  if (result.overflowX) add('P0', 'render-overflow-x', 'Page scrolls sideways at 1280px. Something is wider than the viewport.');
-  for (const c of result.lowContrast.slice(0, 6)) {
-    add(c.ratio < c.need - 1 ? 'P0' : 'P1', 'render-contrast',
-      `Low contrast ${c.ratio}:1 (needs ${c.need}) at ${c.size}px: “${c.text}”`);
-  }
-  for (const c of result.clipped.slice(0, 6)) {
-    add('P1', 'render-clipped', `Text clipped by ${c.by}px: “${c.text}”`);
-  }
-  if (result.tiny.length > 2) {
-    add('P1', 'render-tiny', `${result.tiny.length} text runs under 11px (smallest: “${result.tiny[0].text}” at ${result.tiny[0].size}px). 12px is the floor.`);
-  }
+  const emit = (r, width) => {
+    const at = width === 1280 ? '' : ` (at ${width}px)`;
+    if (r.overflowX) add('P0', 'render-overflow-x', `Page scrolls sideways${at}. Something is wider than the viewport.`);
+    for (const c of r.lowContrast.slice(0, width === 1280 ? 6 : 3)) {
+      const fix = c.fg && c.bg ? ` Colour pair: text ${c.fg} on ${c.bg}.` : '';
+      const where = c.sel ? ` Element: ${c.sel}.` : '';
+      add(c.ratio < c.need - 1 ? 'P0' : 'P1', 'render-contrast',
+        `Low contrast ${c.ratio}:1 (needs ${c.need}) at ${c.size}px${at}: “${c.text}”.${fix}${where}`);
+    }
+    for (const c of r.clipped.slice(0, width === 1280 ? 6 : 3)) {
+      add('P1', 'render-clipped', `Text clipped by ${c.by}px${at}: “${c.text}”`);
+    }
+    for (const p of (r.panels || []).slice(0, width === 1280 ? 3 : 1)) {
+      add('P1', 'render-placeholder-field',
+        `A ${p.w}×${p.h} gradient panel with no content stands in for artwork${p.blurry ? ' (blurred)' : ''}. Replace it with a designed field: large type, hard-edged geometric composition, or a real image — not a soft gradient wash.`);
+    }
+    if (r.tiny.length > 2) {
+      add('P1', 'render-tiny', `${r.tiny.length} text runs under 11px${at} (smallest: “${r.tiny[0].text}” at ${r.tiny[0].size}px). 12px is the floor.`);
+    }
+    const lefts = (r.lefts || []).slice().sort((a, b) => a - b);
+    if (lefts.length >= 8) {
+      const median = lefts[Math.floor(lefts.length / 2)];
+      const flush = lefts.filter((x) => x < 6).length;
+      if (flush >= 2 && median >= 28) {
+        add('P1', 'render-gutter', `${flush} text block(s) start flush against the left edge${at} while the rest of the page keeps a ~${median}px gutter. Apply the page gutter to every section.`);
+      }
+    }
+  };
+
+  emit(result, 1280);
+  emit(narrow, 900);
 
   console.log(JSON.stringify({ ok: true, findings }));
 } catch (e) {

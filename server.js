@@ -708,6 +708,28 @@ function esc(s) {
  */
 /* Self-review: after the mechanical gate, a critic pass judges taste.
    verdict "fix" with P0s → one bounded polish round → re-check mechanics. */
+/**
+ * Model turn that must produce a document. If the reply carries no HTML (a
+ * stray comment, a truncated answer, a conversational dodge) ask once more,
+ * firmly, before giving up on the round.
+ */
+async function turnForHtml(messages, opts) {
+  const full = await modelTurn(messages, opts);
+  const html = gateway.extractHtml(full);
+  if (html) return { full, html };
+  const nudge = [
+    ...messages,
+    { role: 'assistant', content: String(full).slice(0, 1200) || '(empty)' },
+    { role: 'user', content: 'Output the complete self-contained HTML document now — <!DOCTYPE html> through </html>. No prose, no commentary, no code fences.' },
+  ];
+  try {
+    const second = await modelTurn(nudge, { ...opts, onDelta: null });
+    const html2 = gateway.extractHtml(second);
+    if (html2) return { full: second, html: html2 };
+  } catch { /* fall through to the original reply */ }
+  return { full, html: null };
+}
+
 async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
   const dir = designSystemId ? null : directions.byId(directionId);
   const system = dir
@@ -721,6 +743,21 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
      get one fix round (they are habits, not blockers). If P0s still stand
      after the loop, the binding block below delivers the design flagged. */
   const MAX_GATE_ROUNDS = 3;
+  // Mechanical first: if the render pass named exact colour pairs, repair them
+  // deterministically (no model call) and re-check before spending a round.
+  const auto = gate.autoFixContrast(html, report.findings);
+  if (auto.changed) {
+    const before = report;
+    const candidate = auto.html;
+    const after = await gate.run(candidate, system);
+    const count = (r) => r.findings.filter((f) => f.severity === 'P0').length;
+    if (count(after) <= count(before)) {
+      html = candidate;
+      rounds++;
+      report = after;
+      if (sseFn) sseFn({ type: 'gate', status: 'auto-fixed', report: { ...report, rounds, changes: auto.changes } });
+    }
+  }
   while (rounds < MAX_GATE_ROUNDS) {
     const hasP0 = report.findings.some((f) => f.severity === 'P0');
     const hasP1 = report.findings.some((f) => f.severity === 'P1');
@@ -815,6 +852,22 @@ async function gateLoop(html, designSystemId, sseFn, directionId, brief) {
     // Critic is best-effort: a failure here must never block delivery.
     critique = { verdict: 'skip', summary: `Critic unavailable: ${e.message}`, issues: [], rounds: 0 };
     if (sseFn) sseFn({ type: 'critic', report: critique });
+  }
+  // Final net: if a P0 still stands, try the deterministic repair once more
+  // (earlier rounds may have introduced new colour pairs) before judging.
+  if (report.findings.some((f) => f.severity === 'P0')) {
+    const bis = report;
+    const lastChance = gate.autoFixContrast(html, report.findings);
+    if (lastChance.changed) {
+      const candidate = lastChance.html;
+      const after = await gate.run(candidate, system);
+      const count = (r) => r.findings.filter((f) => f.severity === 'P0').length;
+      if (count(after) <= count(bis)) {
+        html = candidate;
+        report = after;
+        if (sseFn) sseFn({ type: 'gate', status: 'auto-fixed', report: { ...report, rounds, changes: lastChance.changes } });
+      }
+    }
   }
   // Gate P0s are BINDING: the critic may flag new issues, but it cannot ship
   // while a mechanical P0 stands. Mark the ship as blocked so the UI shows it.
@@ -918,7 +971,7 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
       const dirId = directionId || project.direction || (dsLocked ? null : (directions.inferFromBrief(brief) || {}).id) || null;
       if (!project.type) project.type = (types.inferFromBrief(brief) || {}).id || null;
       const messages = prompt.generateMessages(note, dsId, dirId || project.direction, project.type);
-      const full = await modelTurn(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
+      const { full, html: html0 } = await turnForHtml(messages, { onDelta: adapter ? null : acc.onDelta, adapter, temperature: 0.7 + i * 0.15, timeoutMs: 900000, signal: abort.signal });
       const form = extractForm(full);
       if (form) {
         if (i > 0) continue; // interview only on the first round
@@ -933,7 +986,6 @@ async function runGenerate(res, project, brief, dsId, directionId, variantCount 
         res.end();
         return;
       }
-      const html0 = gateway.extractHtml(full);
       if (!html0) {
         if (i > 0) continue;
         // Conversational reply (greeting, question, clarification) — not a design.
