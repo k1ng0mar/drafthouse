@@ -1,6 +1,6 @@
 # Drafthouse Studio
 
-An open-source design canvas for AI. Describe what you want, watch the design render live, then refine it by chatting, commenting on elements, or editing text directly on the canvas. It works with any model that speaks the OpenAI chat API, and any agent harness can drive it over MCP or HTTP.
+An open-source design canvas for AI. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder. It works with any model that speaks the OpenAI chat API, and any agent harness can drive it over MCP or HTTP.
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the result. Blocking findings trigger a bounded fix round.
 
@@ -17,7 +17,9 @@ On first run a setup screen offers two paths:
 - **Detected on this machine:** installed agent CLIs and local model endpoints. API keys stay on the server and OAuth credentials are never read.
 - **Connect an API:** any OpenAI-compatible endpoint (base URL, key, model id), plus an optional vision model for screenshot review.
 
-Then type a brief such as "a one-pager for a solar installation startup".
+After setup the studio opens on its home screen: a prompt box with the artifact types, your recent projects with live thumbnails, and your design systems. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
+
+Rendering (the gate, PDF, PowerPoint, thumbnails for the critic) uses `playwright-core` and a local Chrome or Chromium. The server copies `playwright-core` to `~/.cache/drafthouse/pw` on start, because loading it from a network or synced folder can take minutes per render. `npm run pw:cache` does the same by hand.
 
 ## What you can make
 
@@ -33,20 +35,37 @@ Then type a brief such as "a one-pager for a solar installation startup".
 | `one-pager` | single printable page |
 | `social` | fixed-size marketing asset |
 
-Open briefs start with a short interview (clarifying questions with options) instead of a guess. You can ask for up to three variants of a brief, and a project can hold several artboards.
+Open briefs start with a short interview instead of a guess: numbered questions, options that explain themselves, and a "Skip, you decide" button. Once answered, the form collapses to a summary of what was decided. You can ask for up to three variants of a brief, and a project can hold several artboards.
+
+## Attachments
+
+Attach files with the Attach button, by dropping them on the chat panel or home prompt, or by pasting.
+
+- **Images** (PNG, JPG, WebP, GIF, SVG, up to 10 MB) go to the model as pixels. The model decides from what the image shows and what you say: a logo or product photo is placed in the design, and a screenshot is used as a layout reference. SVGs with scripts are refused.
+- **Documents** (DOCX, PPTX, XLSX, TXT, MD, CSV, JSON, HTML, up to 15 MB) are read as text and used as the content source: paragraphs and headings from Word, slide text and notes from PowerPoint, sheets as rows from Excel. Office files are read directly from their XML, with no extra dependencies.
+
+A model that can't read images still gets the file names, and the chat tells you so. Set a vision model to use images properly. Harness CLIs get the files copied into their sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
 
 ## Refining a design
 
 - **Chat:** describe the change.
 - **Comment mode:** click an element and say what to change about it.
 - **Edit text mode:** type directly on the canvas.
-- **Sliders:** font scale, hue, corner radius and line length, applied live without a model call.
+- **Arrange mode:** click an element to select it, drag it to move, and use the handles to resize. Moves snap to the parent's edges and centre and to sibling edges. Shift locks the axis, Alt turns snapping off, arrow keys nudge, Tab selects the parent, and Ctrl+Z undoes. The toolbar aligns the element left, centre, right, top, middle or bottom within its parent. Changes are saved as plain inline CSS (`translate`, `width`, `height`) and recorded as one version when you leave the mode. Later refinements keep them.
+- **Tune panel:** each design declares 3 to 6 sliders for the values that shape it most, such as hero spacing, accent colour or column count. Each slider is a CSS custom property, so moving it is instant and needs no model call. Designs without declared sliders get them from their `:root` colour and size variables. Four page-wide sliders (text size, hue, corner radius, content width) sit below. Values are saved and baked into every export.
 - **Props:** generated pages can declare editable fields (text, links, show/hide sections) that you change in a panel without a model call.
 - **History:** every model write is saved as a version you can restore.
 
 ## Look and brand
 
-Design systems are injected into every generate and refine call as hard constraints. You can use the built-in default, describe a brand and let the model produce tokens, or paste your site's CSS to extract colours, fonts and radius.
+Design systems are injected into every generate and refine call as hard constraints. There are four ways to make one:
+
+- **From a website:** headless Chromium opens the URL and measures what it actually paints: the page ground by area, text colours by amount of text, the filled call-to-action, link colour, borders, fonts, type sizes and corner radius.
+- **From a repo:** a GitHub URL (including `/tree/<branch>/<folder>` links), any https git URL, or a local folder. The studio shallow-clones it with hooks disabled, then reads CSS custom properties, SCSS and LESS variables, Tailwind config, design token JSON and theme files. It also lists component names from the source tree. Private repos work if git on this machine has credentials.
+- **Describe a brand** and the model writes the tokens.
+- **Paste CSS** and colours, fonts and radius are extracted.
+
+For website and repo imports, a configured model assigns roles (ground, text, accent and so on) but may only choose from values that were found. Without a model, name and measurement rules decide. Text pairs that miss WCAG AA are adjusted, and each adjustment is recorded on the system.
 
 Structure, colour and type are separate choices:
 
@@ -60,8 +79,13 @@ The studio's own interface has four themes: Folio, Paper, Noir and Slate.
 
 ## Output
 
-- **Export:** standalone HTML with your slider and prop values applied, for one artboard or all of them.
-- **Handoff:** `HANDOFF.md` with the screen map, every colour token with its measured contrast, the type pairing and licence, editable props, and the last gate report.
+All formats start from the same document: props applied, slider values baked in, attachments inlined.
+
+- **HTML:** one standalone file for the current screen, or every screen in a tabbed file.
+- **PDF:** slide decks export one 1920×1080 page per slide. One-pagers print to A4 using their own print rules. Other screens become one tall page that matches the canvas.
+- **PowerPoint:** every screen as slides. Decks split into their frames (`<section data-slide>`). Each slide is the rendered slide with its text removed, used as the background, plus native text boxes where the text was. The deck looks like the design and the words stay editable in PowerPoint, Keynote and Google Slides.
+- **Folder (ZIP):** one HTML file per screen, images as real files under `assets/`, an index that tabs between screens, and `HANDOFF.md`.
+- **Handoff notes:** `HANDOFF.md` with the screen map, every colour token with its measured contrast, the type pairing and licence, editable props, and the last gate report.
 
 ## Use it from an agent
 
@@ -90,7 +114,7 @@ curl -s localhost:7749/api/harness/generate -H 'content-type: application/json' 
 ```
 server.js          HTTP server: static files, REST, SSE streaming
 mcp-server.js      stdio MCP server
-public/            browser UI, vanilla JS (chat, canvas, panels, setup)
+public/            browser UI, vanilla JS: home, workspace, canvas runtime, setup
 lib/gateway.js     OpenAI-compatible model client
 lib/prompt.js      generate and refine prompts
 lib/gate.js        mechanical checks and per-type gate profiles
@@ -100,6 +124,13 @@ lib/directions.js  visual directions
 lib/palettes.js    colour palettes
 lib/typography.js  type pairings
 lib/designsystem.js  design systems: builtin, generated, CSS import
+lib/dsimport.js    design systems from a live site or a repo
+lib/attachments.js uploads: storage, prompt parts, inlining
+lib/extract.js     DOCX, PPTX, XLSX and text extraction, image sizes
+lib/zip.js         ZIP reader and writer on node:zlib
+lib/exporter.js    PDF, PPTX and ZIP exports
+lib/pptx.js        PPTX writer
+lib/knobs.js       per-design sliders: schema, derivation, gate checks
 lib/props.js       editable props
 lib/handoff.js     HANDOFF.md builder
 lib/adapters.js    drives installed agent CLIs
@@ -112,9 +143,11 @@ Projects, design systems and provider config live in `data/`, which is git-ignor
 ## Tests
 
 ```bash
-npm run test:all                    # gate tells, gate profiles, props, handoff, token AA
+npm run test:all                    # formats, gate tells, gate profiles, props, handoff, token AA
 node scripts/e2e-ui.mjs             # browser suite against a running studio
 DH_BASE=http://localhost:7750 node scripts/e2e-ui.mjs   # against another port
 ```
+
+The browser suite covers the home screen, starting a project from it (with a stubbed model stream), uploads, arrange mode, the Tune panel, every export format, the interview and the design system dialog, plus the existing layout, theme and contrast checks. It uses two fixture projects (`DH_PROJECT` overrides one). The arrange and upload tests write to them and put them back, so run the suite against a copy of your data: `DRAFTHOUSE_DATA=/tmp/dh-data PORT=7750 node server.js`.
 
 The browser tests need `playwright-core` (`npm install`) and a local Chromium. Screenshots go to `shots/`, which is git-ignored.

@@ -85,8 +85,10 @@ async function openStudio(page, projectId) {
       try { sessionStorage.setItem('dh-project', JSON.stringify({ id })); } catch {}
     }, projectId);
   }
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
-  await page.waitForTimeout(1800);
+  // Projects open by route (#/p/<id>); without one the studio shows its home.
+  await page.goto(BASE + '/' + (projectId ? '#/p/' + projectId : ''), { waitUntil: 'networkidle' });
+  await page.waitForFunction((id) => document.documentElement.dataset.ready === '1' && (id ? document.documentElement.dataset.project === id : document.documentElement.dataset.view === 'home'), projectId, { timeout: 30000 });
+  await page.waitForTimeout(800);
   await page.evaluate(CONTRAST_FN);
 }
 
@@ -145,6 +147,8 @@ const TESTS = [
     name: 'palette-tint-swatch',
     async run(page) {
       await openStudio(page, realDesign);
+      // Palette, type and tint sit behind the Style toggle.
+      if (await page.locator('#axes-bar.hidden').count()) await page.click('#btn-style');
       await page.selectOption('#pick-palette', 'limestone-drafting');
       await page.waitForTimeout(700);
       const before = await page.evaluate(() => getComputedStyle(document.getElementById('tint-swatch')).backgroundColor);
@@ -426,6 +430,210 @@ const TESTS = [
           ['no horizontal overflow at 1280', !info.overflowX],
           ['no horizontal overflow at 390', !mobileOverflow],
           ['styles applied and closed', info.styleClosed && info.bg !== 'rgba(0, 0, 0, 0)'],
+        ],
+      };
+    },
+  },
+
+  {
+    name: 'home-screen',
+    async run(page) {
+      await openStudio(page, null);
+      await page.waitForSelector('.project-card', { state: 'attached', timeout: 10000 });
+      await page.waitForTimeout(1200);
+      const s = await shot(page, 'home');
+      const info = await page.evaluate(() => ({
+        view: document.documentElement.dataset.view,
+        workspaceHidden: getComputedStyle(document.getElementById('workspace')).display === 'none',
+        cards: document.querySelectorAll('.project-card').length,
+        thumbs: document.querySelectorAll('.project-thumb iframe').length,
+        systems: document.querySelectorAll('.system-card:not(.add)').length,
+        importCards: document.querySelectorAll('.system-card.add').length,
+        types: document.querySelectorAll('.type-pill').length,
+        focus: document.activeElement && document.activeElement.id,
+        exportHidden: getComputedStyle(document.getElementById('btn-export')).display === 'none' || !document.getElementById('btn-export').offsetParent,
+      }));
+      return {
+        shots: [s], notes: info,
+        checks: [
+          ['opens on home, not the canvas', info.view === 'home' && info.workspaceHidden],
+          ['recent projects listed with live thumbnails', info.cards > 0 && info.thumbs > 0],
+          ['design systems shown with import cards', info.systems > 0 && info.importCards === 3],
+          ['all nine artifact types offered', info.types === 9],
+          ['prompt box focused', info.focus === 'home-input'],
+          ['project-only controls hidden', info.exportHidden],
+          ['no uncaught page errors', page.__errors.length === 0],
+        ],
+      };
+    },
+  },
+  {
+    name: 'home-start-flow',
+    async run(page) {
+      // Stand in for the model: a short SSE stream ending in a finished design.
+      const doc = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>t</title><style>:root{--accent:#1f5eff;--pad:48px}body{margin:0;font:18px system-ui}main{padding:var(--pad)}h1{color:var(--accent)}</style></head><body><main><h1>Test bakery</h1><p>Fresh bread at night for hospital staff, delivered before the shift starts.</p></main></body></html>';
+      let seen = null;
+      await page.route('**/api/generate', async (route) => {
+        seen = JSON.parse(route.request().postData() || '{}');
+        const ev = (o) => 'data: ' + JSON.stringify(o) + '\n\n';
+        await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
+          body: ':ok\n\n' + ev({ type: 'delta', text: doc, append: true }) + ev({ type: 'done', html: doc, projectId: seen.projectId, version: 1, gate: { pass: true, findings: [], modes: ['static'] } }) });
+      });
+      await openStudio(page, null);
+      await page.click('.type-pill[data-type="one-pager"]');
+      await page.fill('#home-input', 'A one-pager for a night bakery');
+      await page.click('#home-start');
+      await page.waitForFunction(() => /^#\/p\//.test(location.hash) && document.documentElement.dataset.view === 'project', null, { timeout: 15000 });
+      await page.waitForFunction(() => document.querySelector('#canvas') && document.querySelector('#canvas').srcdoc.includes('Test bakery'), null, { timeout: 15000 });
+      await page.waitForTimeout(600);
+      const s = await shot(page, 'home-start');
+      const info = await page.evaluate(() => ({ hash: location.hash, user: [...document.querySelectorAll('.msg.user .bubble')].map((b) => b.textContent) }));
+      return {
+        shots: [s], notes: { ...info, sent: seen && { type: seen.type, brief: seen.brief } },
+        checks: [
+          ['start creates a project and opens it', /^#\/p\/[\w-]+$/.test(info.hash)],
+          ['brief and type reach generate', seen && seen.type === 'one-pager' && /night bakery/.test(seen.brief)],
+          ['design lands on the canvas', true],
+          ['the brief shows in the chat', info.user.some((t) => /night bakery/.test(t))],
+        ],
+      };
+    },
+  },
+  {
+    name: 'attach-upload',
+    async run(page) {
+      await openStudio(page, realDesign);
+      await page.setInputFiles('#attach-input', [path.join(ROOT, 'scripts/fixtures/logo.png'), path.join(ROOT, 'scripts/fixtures/brief.docx')]);
+      await page.waitForFunction(() => document.querySelectorAll('.attach-chip.ready').length === 2, null, { timeout: 15000 });
+      const s = await shot(page, 'attach');
+      const info = await page.evaluate(() => [...document.querySelectorAll('.attach-chip')].map((c) => c.querySelector('.attach-meta').textContent));
+      // Remove both again so the fixture project is left as it was.
+      for (let i = 0; i < 2; i++) await page.click('.attach-chip .attach-remove');
+      await page.waitForTimeout(400);
+      const left = await page.evaluate(async (id) => (await (await fetch('/api/projects/' + id + '/attachments')).json()).attachments.length, realDesign);
+      return {
+        shots: [s], notes: { meta: info, left },
+        checks: [
+          ['image chip shows its pixel size', info.some((m) => /^120×40$/.test(m))],
+          ['document chip shows extracted text size', info.some((m) => /chars/.test(m))],
+          ['removing an unsent file deletes it', left === 0],
+        ],
+      };
+    },
+  },
+  {
+    name: 'arrange-drag',
+    async run(page) {
+      await openStudio(page, realDesign);
+      const before = await page.evaluate(async (id) => (await (await fetch('/api/projects/' + id)).json()).artifact.html, realDesign);
+      await page.click('#mode-arrange');
+      const frame = page.frameLocator('#canvas');
+      const h = frame.locator('h1').first();
+      const box = await h.boundingBox();
+      await page.mouse.click(box.x + 20, box.y + 10);
+      await page.waitForTimeout(200);
+      await page.mouse.move(box.x + 20, box.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 60, box.y + 40, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(900);
+      const s = await shot(page, 'arrange');
+      const live = await frame.locator('h1').first().evaluate((el) => el.style.translate);
+      const bar = await page.evaluate(() => ({ visible: !document.getElementById('arrange-bar').classList.contains('hidden'), target: document.getElementById('arrange-target').textContent }));
+      await page.click('#mode-view');
+      await page.waitForTimeout(800);
+      const saved = await page.evaluate(async (id) => (await (await fetch('/api/projects/' + id)).json()), realDesign);
+      const html = saved.artifact.html;
+      const clean = !/__dh_|data-dh-sel|Drafthouse canvas runtime|contenteditable/.test(html);
+      const lastNote = (saved.versions || []).slice(-1)[0];
+      // Put the fixture back exactly as it was.
+      await page.evaluate(async ({ id, html }) => { await fetch('/api/projects/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ artifact: { html } }) }); }, { id: realDesign, html: before });
+      return {
+        shots: [s], notes: { live, bar, lastNote: lastNote && lastNote.note },
+        checks: [
+          ['arrange toolbar shows the selection', bar.visible && /h1/.test(bar.target)],
+          ['drag moves the element with translate', /px/.test(live || '')],
+          ['saved html carries the move', /translate:\s*-?\d+px/.test(html)],
+          ['saved html has no studio residue', clean],
+          ['leaving arrange records a version', lastNote && /Arranged by hand/.test(lastNote.note)],
+        ],
+      };
+    },
+  },
+  {
+    name: 'tune-knobs',
+    async run(page) {
+      await openStudio(page, realDesign);
+      await page.click('#btn-sliders');
+      await page.waitForSelector('.knob-row', { timeout: 8000 });
+      const s1 = await shot(page, 'tune');
+      const count = await page.locator('.knob-row').count();
+      const source = await page.textContent('#knob-source');
+      const color = page.locator('.knob-row input[type=color]').first();
+      const varName = await page.evaluate(() => knobState.knobs.find((k) => k.type === 'color').var);
+      await color.evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForTimeout(300);
+      const applied = await page.frameLocator('#canvas').locator('html').evaluate((el, v) => getComputedStyle(el).getPropertyValue(v).trim(), varName);
+      await page.click('#sl-reset');
+      await page.waitForTimeout(900);
+      return {
+        shots: [s1], notes: { count, source, varName, applied },
+        checks: [
+          ['design sliders listed', count > 0],
+          ['source of the sliders is stated', /design|CSS/.test(source || '')],
+          ['moving a knob changes the live CSS variable', applied === '#ff0000'],
+        ],
+      };
+    },
+  },
+  {
+    name: 'export-menu',
+    async run(page) {
+      await openStudio(page, realDesign);
+      await page.click('#btn-export');
+      const s = await shot(page, 'export-menu');
+      const items = await page.$$eval('#export-menu [data-export]', (els) => els.map((e) => e.dataset.export));
+      const formats = await page.evaluate(async (id) => {
+        const out = {};
+        for (const [k, u] of [['pdf', 'export.pdf'], ['pptx', 'export.pptx'], ['zip', 'export.zip']]) {
+          const r = await fetch('/api/projects/' + id + '/' + u);
+          const b = new Uint8Array(await r.arrayBuffer());
+          out[k] = { status: r.status, type: r.headers.get('content-type'), magic: String.fromCharCode(...b.slice(0, 4)) };
+        }
+        return out;
+      }, realDesign);
+      return {
+        shots: [s], notes: { items, formats },
+        checks: [
+          ['menu lists HTML, PDF, PowerPoint, ZIP and handoff', ['html', 'pdf', 'pptx', 'zip', 'handoff'].every((k) => items.includes(k))],
+          ['PDF downloads as a PDF', formats.pdf.status === 200 && formats.pdf.magic === '%PDF'],
+          ['PPTX downloads as a ZIP container', formats.pptx.status === 200 && formats.pptx.magic.startsWith('PK')],
+          ['folder downloads as a ZIP', formats.zip.status === 200 && formats.zip.magic.startsWith('PK')],
+        ],
+      };
+    },
+  },
+  {
+    name: 'interview-and-systems-dialog',
+    async run(page) {
+      await openStudio(page, realDesign);
+      await page.evaluate(() => renderInterview([
+        { id: 'output', label: 'What should this be?', type: 'radio', options: ['Website', 'Slide deck'], defaultValue: 'Website', help: 'Sets the build contract.' },
+        { id: 'direction', label: 'Visual direction', type: 'radio', options: ['Editorial print', 'Dark console'], defaultValue: 'Dark console', optionHelp: { 'Editorial print': 'Serif headlines, ink on paper', 'Dark console': 'Dense, mono labels, one signal colour' } },
+      ]));
+      await page.waitForTimeout(300);
+      const s1 = await shot(page, 'interview');
+      const tiles = await page.locator('.iq-opts.tiles .opt-help').count();
+      await page.click('#btn-new-system');
+      await page.waitForTimeout(200);
+      const s2 = await shot(page, 'systems-dialog');
+      const tabs = await page.$$eval('#system-dialog .tab', (els) => els.map((e) => e.dataset.tab));
+      return {
+        shots: [s1, s2], notes: { tiles, tabs },
+        checks: [
+          ['options that need explaining show their reason inline', tiles === 2],
+          ['questions are numbered', (await page.locator('.iq-num').count()) === 2],
+          ['system dialog offers website, repo, describe and CSS', ['url', 'repo', 'describe', 'import'].every((t) => tabs.includes(t))],
         ],
       };
     },
