@@ -225,6 +225,9 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
 // first render-contrast finding in a real run ended it with a ReferenceError.
 {
   ok('compliantColor darkens text on a light ground', gate.compliantColor('#999999', '#ffffff', 4.5) === '#737373');
+  const twoJobs = gate.autoFixContrast('<style>.status.maint{color:#b26a00;border:1px solid #b26a00}.dot{background:#b26a00}</style>',
+    [{ rule: 'render-contrast', message: 'Low contrast 3.99:1 (needs 4.5) at 12px: “Brakes”. Colour pair: text #b26a00 on #f7f8fa. Element: span.status.maint.' }]);
+  ok('a colour that is also a fill is repaired only in the failing element\'s color rule', twoJobs.changed && /\.status\.maint\{color:#[0-9a-f]{6};border:1px solid #b26a00\}/.test(twoJobs.html) && /\.dot\{background:#b26a00\}/.test(twoJobs.html), twoJobs.html);
   ok('compliantColor lightens text on a dark ground', gate.compliantColor('#555555', '#000000', 4.5) != null);
   const fixed = gate.autoFixContrast('<style>p{color:#999999}</style>', [{ rule: 'render-contrast', message: 'text #999999 on #ffffff is 2.8:1, needs 4.5' }]);
   ok('autoFixContrast rewrites the failing colour', fixed.changed && /color:#737373/.test(fixed.html), fixed);
@@ -310,6 +313,40 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   ok('stressedCopy is null without text fields', gate.stressedCopy('<h1>Plain</h1>') === null);
 }
 
+// Colours outside the system: the ground check only saw the page background.
+{
+  const { system } = require('../lib/compose').composeSystem({ directionId: 'warm-grocer' });
+  const page = '<html><head><script type="application/json" id="dh-knobs">{"knobs":[{"var":"--acc","label":"Accent","type":"color","default":"#e27a3a"}]}</script><style>:root{--acc:#e27a3a}body{background:#231c15;color:#f6eddf}.x{color:#3366ff}</style></head><body><p style="color:#c7b59d">x</p><svg><rect fill="#e27a3a"/></svg></body></html>';
+  const fixed = gate.autoFixTokens(page, system);
+  ok('near-miss colours snap onto their tokens', /--acc:#e0783c/.test(fixed.html) && /background:#221b14/.test(fixed.html) && /color:#c6b49c/.test(fixed.html), fixed.changes);
+  ok('knob defaults snap with them', /"default":"#e0783c"/.test(fixed.html));
+  ok('SVG artwork keeps its own colours', /<rect fill="#e27a3a"\/>/.test(fixed.html));
+  ok('a colour far from every token is reported, not changed', /#3366ff/.test(fixed.html)
+    && gate.checkStatic(fixed.html, system, {}).findings.some((f) => f.rule === 'token-drift' && /#3366ff/.test(f.message)));
+  ok('a page inside its system has no token drift', !gate.checkStatic('<style>body{background:#221b14;color:#f6eddf}</style>', system, {}).findings.some((f) => f.rule === 'token-drift'));
+}
+
+// DESIGN.md export (Google Labs' format): tokens as YAML, rules as prose, and
+// it reads back in through the repo import.
+{
+  const designmd = require('../lib/designmd');
+  const { system } = require('../lib/compose').composeSystem({ directionId: 'warm-grocer', typographyId: 'cabinet-switzer' });
+  const md = designmd.build(system, { dir: directions.byId('warm-grocer') });
+  const front = (md.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
+  ok('DESIGN.md starts with YAML tokens', /^colors:/m.test(front) && /^typography:/m.test(front) && /^rounded:/m.test(front) && /^components:/m.test(front));
+  ok('hex values are quoted (a bare # starts a YAML comment)', /^  background: "#221B14"$/m.test(front) && !/: #/.test(front));
+  ok('the key colour is exported as primary', /^  primary: "#E0783C"$/m.test(front));
+  ok('component sub-tokens are ones the spec accepts', !/borderColor/.test(front));
+  ok('the sections follow the spec order', ['## Overview', '## Colors', '## Typography', '## Layout', '## Elevation & Depth', '## Shapes', '## Components', "## Do's and Don'ts"].every((h, i, all) => md.indexOf(h) >= 0 && (i === 0 || md.indexOf(h) > md.indexOf(all[i - 1]))));
+  ok('the direction\'s posture rules travel with it', md.includes('Do: deep cocoa ground with cream type'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-dsrt-'));
+  fs.writeFileSync(path.join(repo, 'DESIGN.md'), md);
+  const scan = require('../lib/dsimport').scanRepo(repo);
+  ok('an exported DESIGN.md imports back with its colours, fonts and radius', ['--background', '--accent', '--text'].every((n) => scan.cands.some((c) => c.name === n))
+    && scan.cands.some((c) => c.name === '--font-family' && c.value === 'Cabinet Grotesk') && scan.cands.some((c) => c.name === '--radius' && c.value === '14px'));
+  fs.rmSync(repo, { recursive: true, force: true });
+}
+
 // Photos: licences, credits, the merge of photos added during a run, and a
 // fill against stubbed search and image hosts (no network).
 {
@@ -325,7 +362,8 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   const cred = photos.credits(hostile);
   ok('credit text is escaped and only https links are kept', !/<script>/.test(cred) && !/<a href="javascript:/.test(cred) && /&lt;script&gt;/.test(cred), cred);
   ok('credits rewritten with named entities are not escaped twice', /“Tools” by Ann/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="&ldquo;Tools&rdquo; by Ann, CC BY 2.0"></body>')));
-  ok('credits go in the footer when there is one', /<footer><p>x<\/p><p data-dh-credits/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC0"><footer><p>x</p></footer></body>')));
+  ok('credit links take the line colour (default blue failed on dark pages)', /<a href="https:\/\/x\.org\/a" style="color:inherit">/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC BY 2.0" data-dh-credit-href="https://x.org/a"></body>')));
+  ok('credits follow the footer, outside its layout', /<footer><p>x<\/p><\/footer>\n<p data-dh-credits/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC0"><footer><p>x</p></footer></body>')));
   ok('the credits line is rebuilt, not duplicated', (photos.credits(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC0"></body>')).match(/data-dh-credits/g) || []).length === 1);
   ok('the credits line goes when the photos do', !/data-dh-credits/.test(photos.credits('<body><p data-dh-credits>Photos: old.</p></body>')));
 

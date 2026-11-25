@@ -40,6 +40,13 @@ async function collectExtra() {
   const pinned = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
   const floating = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'absolute' || p === 'fixed') return true; } return false; };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const inScroller = (el) => {
+    for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2) return true;
+    }
+    return false;
+  };
 
   const texts = [];
   const seen = new Set();
@@ -72,12 +79,15 @@ async function collectExtra() {
       const top = stack[0];
       if (!top) continue;
       if (top !== el && !el.contains(top) && !top.contains(el)) {
-        // Something unrelated is on top. It covers the text only if it paints.
+        // Something unrelated is on top. It covers the text only if it paints,
+        // and not when the text scrolls under a bar laid over a scrolling
+        // region (an app's tab bar over its list is normal).
         let covering = false;
         for (let n = top; n && !n.contains(el); n = n.parentElement) {
           if (pinned(n)) { covering = false; break; }
           if (opaque(n) || isMedia(n)) covering = true;
         }
+        if (covering && floating(top) && inScroller(el)) covering = false;
         if (covering && out.covered.length < 8) out.covered.push({ text: words(el).slice(0, 60), by: sel(top) });
         continue;
       }
@@ -435,7 +445,8 @@ try {
     const x = r.extra;
     if (x) {
       for (const c of x.covered.slice(0, width === 1280 ? 3 : 2)) {
-        add('P1', 'render-covered', `Text covered by another element${at}: “${c.text}” sits under ${c.by}. Move the layer or give the text room.`);
+        // An app screen mock often lays a tab bar over its list on purpose.
+        add(type === 'mobile-app' ? 'P2' : 'P1', 'render-covered', `Text covered by another element${at}: “${c.text}” sits under ${c.by}. Move the layer or give the text room.`);
       }
       if (x.hidden.length) {
         add(x.hidden.length >= 2 ? 'P1' : 'P2', 'render-hidden-content', `${x.hidden.length} block(s) of text still invisible after scrolling the page${at} (first: “${x.hidden[0]}”). Content must be visible by default; an entrance animation that fails leaves it hidden.`);

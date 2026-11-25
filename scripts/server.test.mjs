@@ -102,6 +102,10 @@ try {
   ok('a screen added during a generation survives it', after.artboards.some((a) => a.id === addedDuring));
   // The picker's "default" system is not a choice: with no look named, three
   // directions are dealt, one is picked, and the generation follows it.
+  // Time per design: the review runs once, on the draft, and its must-fix
+  // items join the gate's in one rewrite; at most two rewrites in all.
+  ok('the design review runs once per design', prompts.filter((b) => b.includes('demanding senior design director')).length === 1, prompts.length);
+  ok('at most two rewrites per design', prompts.filter((b) => b.includes('A RENDER CHECK')).length <= 2);
   ok('a direction is picked from three dealt ones', prompts.some((b) => b.includes('You choose a visual direction')));
   ok('the generation is given that one direction', prompts.some((b) => b.includes('ACTIVE VISUAL DIRECTION')));
   ok('the direction used is recorded on the project', Boolean(after.direction), after.direction);
@@ -172,6 +176,10 @@ try {
   ok('project and export routes answer without a server error', Object.values(statuses).every((st) => st < 500), statuses);
   const ab = await raw('POST', `/api/projects/${pid}/artboards`, { body: { name: 'Second' } });
   ok('a screen can be added', ab.status === 200, ab.body.slice(0, 200));
+
+  const dmd = await raw('GET', `/api/projects/${pid}/design.md`);
+  ok('a project exports its look as DESIGN.md', dmd.status === 200 && /^---\nversion: alpha/.test(dmd.body), dmd.body.slice(0, 120));
+  ok('a design system exports as DESIGN.md', /^---\n/.test((await raw('GET', '/api/design-systems/default/design.md')).body));
 
   // "Deliberate": a taste finding is marked on purpose and leaves the report.
   const dpid = json(await raw('POST', '/api/projects', { body: { name: 'deliberate' } })).id;

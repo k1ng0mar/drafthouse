@@ -349,7 +349,7 @@ async function runGenStream(path, body, note) {
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
-        renderSteps(note, genSteps(evt.status === 'critic' ? 'critic' : evt.status === 'fixed' ? 'fixing' : 'gate'));
+        renderSteps(note, genSteps(evt.status === 'critic' ? 'critic' : evt.status === 'fixed' || evt.status === 'fixing' ? 'fixing' : 'gate'));
       } else if (evt.type === 'notice') {
         addMsg('system-note', evt.text);
       } else if (evt.type === 'critic') {
@@ -688,7 +688,7 @@ async function refine(payload, userText) {
         if (now - lastRender > 350) { lastRender = now; renderArtifact(extractHtml(acc)); }
       } else if (evt.type === 'gate') {
         setGateStatus(evt.report);
-        renderSteps(note, genSteps(evt.status === 'fixed' ? 'fixing' : 'gate'));
+        renderSteps(note, genSteps(evt.status === 'fixed' || evt.status === 'fixing' ? 'fixing' : 'gate'));
       } else if (evt.type === 'notice') {
         addMsg('system-note', evt.text);
       } else if (evt.type === 'chat') {
@@ -1149,8 +1149,8 @@ async function exportAs(kind) {
   const id = state.project.id;
   const ab = state.activeArtboard ? '?artboard=' + encodeURIComponent(state.activeArtboard) : '';
   if (kind === 'html') { window.open('/api/projects/' + id + '/export' + ab, '_blank'); return; }
-  const url = { pdf: `/api/projects/${id}/export.pdf${ab}`, pptx: `/api/projects/${id}/export.pptx`, zip: `/api/projects/${id}/export.zip`, handoff: `/api/projects/${id}/handoff` }[kind];
-  const label = { pdf: 'PDF', pptx: 'PowerPoint', zip: 'folder', handoff: 'handoff notes' }[kind];
+  const url = { pdf: `/api/projects/${id}/export.pdf${ab}`, pptx: `/api/projects/${id}/export.pptx`, zip: `/api/projects/${id}/export.zip`, handoff: `/api/projects/${id}/handoff`, designmd: `/api/projects/${id}/design.md` }[kind];
+  const label = { pdf: 'PDF', pptx: 'PowerPoint', zip: 'folder', handoff: 'handoff notes', designmd: 'DESIGN.md' }[kind];
   const note = addMsg('system-note', `Preparing the ${label}…`);
   try {
     const res = await fetch(url);

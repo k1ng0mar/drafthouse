@@ -4,7 +4,7 @@ An open-source design canvas for agent harnesses such as Hermes and Pantheon. De
 
 The work is done by an agent harness you already run: the studio finds the ones installed on this machine and hands each brief to the one you pick. Harnesses can also drive the studio themselves over MCP or HTTP. Bring your own key is the alternative: any endpoint that speaks the OpenAI chat API.
 
-Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the result. Blocking findings trigger a bounded fix round.
+Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the draft at the same time. One rewrite then fixes the gate's findings and the review's must-fix items together; a second runs only if a must-fix gate finding still stands. The best version seen is the one you get.
 
 ## The gate
 
@@ -13,7 +13,8 @@ The gate runs without a model. Static checks read the HTML and CSS; rendered che
 - **Must pass:** text contrast (including text laid over a photo or illustration, measured against the pixels behind it), sideways scroll, clipped or covered text, content that stays invisible, empty or broken pages, placeholder copy and images, invented statistics.
 - **Template tells:** eyebrow labels, status dots, pills, side-stripe cards, icon trios, gradient text, decorative grid and stripe backgrounds, cards nested in cards, marquees, sparkles, glow blobs, scroll fade-ins, cream grounds, stock fonts (Inter, Geist). On websites, slides and app screens these block the ship.
 - **Copy:** buzzwords, "Not X. Y." slogans, an em dash in every sentence, links labelled with a raw address (`mailto:…`).
-- **Notes:** flat type hierarchy, tight line height, long lines, justified text, skipped heading levels, cramped buttons, bouncy easing, hard offset shadows.
+- **Notes:** flat type hierarchy, tight line height, long lines, justified text, skipped heading levels, cramped buttons, bouncy easing, hard offset shadows, colours outside the design system.
+- **Repaired without a model:** colours within a hair of a system token are snapped onto it; failing text colours are moved until they pass, in the element's own rule when the colour also fills something else; an unclosed `<style>` is closed.
 - **Stress:** when a page has editable text fields, it is rendered again with longer copy in each (three times the text plus one long unbroken word) to find layouts that break when a client edits them.
 
 A taste rule a design breaks on purpose can be marked **Deliberate** next to the finding in the chat, or by hand with `data-dh-ignore="tell-hard-shadow"` on any element. The rule is then skipped for that design. Contrast, layout, structure and honesty rules cannot be skipped.
@@ -107,7 +108,8 @@ All formats start from the same document: props applied, slider values baked in,
 - **HTML:** one standalone file for the current screen. (Every screen in one tabbed file is available at `GET /api/projects/<id>/export/all`.)
 - **PDF:** slide decks export one 1920×1080 page per slide. One-pagers print to A4 using their own print rules. Other screens become one tall page that matches the canvas.
 - **PowerPoint:** every screen as slides. Decks split into their frames (`<section data-slide>`). Each slide is the rendered slide with its text removed, used as the background, plus native text boxes where the text was. The deck looks like the design and the words stay editable in PowerPoint, Keynote and Google Slides.
-- **Folder (ZIP):** one HTML file per screen, images as real files under `assets/`, an index that tabs between screens, and `HANDOFF.md`.
+- **Folder (ZIP):** one HTML file per screen, images as real files under `assets/`, an index that tabs between screens, `HANDOFF.md` and `DESIGN.md`.
+- **DESIGN.md:** the look as tokens (YAML) plus rules, in the [format Google Labs published](https://github.com/google-labs-code/design.md) for Stitch, so the agent that builds the real product keeps it. Design systems export the same way (`GET /api/design-systems/<id>/design.md`), and repo imports read it back.
 - **Handoff notes:** `HANDOFF.md` with the screen map, every colour token with its measured contrast, the type pairing and licence, editable props, found photos with their credits, and the last gate report.
 
 ## Use it from an agent
@@ -198,13 +200,14 @@ lib/pptx.js        PPTX writer
 lib/knobs.js       per-design sliders: schema, derivation, gate checks
 lib/props.js       editable props
 lib/handoff.js     HANDOFF.md builder
+lib/designmd.js    DESIGN.md export (tokens as YAML, rules as prose)
 lib/adapters.js    drives installed agent CLIs
 lib/store.js       disk storage under data/
-scripts/           render workers (gate-render, shot, export-render, site-tokens, pw), tests, audits
+scripts/           render workers (gate-render, shot, export-render, site-tokens, pw), tests, audits, the brief battery
 scripts/fixtures/  test files and the browser suite's seed data (e2e-data/)
 ```
 
-A request goes `server.js` → a route in `lib/routes/` or `lib/pipeline.js` → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `pipeline.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs, up to three fix rounds, and the critic → the result lands on the screen the run started on (`landArtifact` in `artifacts.js`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
+A request goes `server.js` → a route in `lib/routes/` or `lib/pipeline.js` → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `pipeline.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs and the critic, then at most two rewrites → the result lands on the screen the run started on (`landArtifact` in `artifacts.js`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
 
 Projects, design systems and provider config live in `data/`, which is git-ignored. `data/config.json` holds API keys and is written with mode 600.
 
@@ -215,7 +218,10 @@ npm test                 # unit, HTTP and rendered-gate tests, about two minutes
 npm run test:e2e         # browser suite: starts its own studio on a spare port with seed data
 npm run test:all         # both
 npm run walkthrough      # a real generation with a real model against the studio on 7749
+npm run battery          # six fixed briefs through a studio on its own data folder (DH_BASE)
 ```
+
+The battery (`scripts/battery.mjs`) runs a landing page, a one-pager, a clinic site, a dashboard, an app screen and a deck with a real model, and records per brief the time to the first draft and in total, rewrites, gate findings by severity, the review's verdict, direction and photos. Results go to `shots/battery/`; `--compare=<file>` prints the change against an earlier run. Use it to judge a change to prompts, gate or pipeline by numbers. It refuses port 7749.
 
 `npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, the rendered gate against two fixtures in `scripts/fixtures/render/`, gate profiles, props, handoff, and the token contrast audit.
 

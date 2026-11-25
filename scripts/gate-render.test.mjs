@@ -44,6 +44,7 @@ ok('a heading barely larger than body text is caught', has(flawed, 'type-flat-hi
 ok('a button with its label against the edge is caught', has(flawed, 'render-cramped'));
 const extra = ['render-covered', 'render-hidden-content', 'tell-nested-cards', 'broken-image', 'render-js-error', 'type-flat-hierarchy', 'render-cramped', 'render-image-contrast'];
 ok('the sound page trips none of the rendered checks', !sound.findings.some((f) => extra.includes(f.rule)), sound.findings);
+ok('a list scrolling under an app tab bar is not "covered"', !has(sound, 'render-covered'), sound.findings);
 ok('the sound page renders clean', sound.findings.length === 0, sound.findings);
 
 console.log(`\n${pass}/${pass + fail} passed`);
