@@ -13,6 +13,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 
 import { fileURLToPath } from 'node:url';
+import { startGuardProxy, guardedArgs } from './netproxy.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PW_CACHE = path.join(os.homedir(), '.cache', 'drafthouse', 'pw', 'node_modules');
@@ -65,15 +66,38 @@ const FONT_HOSTS = new Set(['api.fontshare.com', 'cdn.fontshare.com', 'fonts.goo
  * Render untrusted HTML offline: only inline content (data:, blob:, about:)
  * and https fonts from the services above. A design can then neither reach
  * services on this machine or network nor send its content anywhere.
+ *
+ * images: also let https images through. Only pass it for a browser started
+ * by launchGuarded(), whose proxy refuses internal addresses.
  */
-export async function lockDown(page) {
+export async function lockDown(page, { images = false } = {}) {
   await page.route('**/*', (route) => {
     let u;
     try { u = new URL(route.request().url()); } catch { return route.abort(); }
     if (u.protocol === 'data:' || u.protocol === 'blob:' || u.protocol === 'about:') return route.continue();
     if (u.protocol === 'https:' && FONT_HOSTS.has(u.hostname)) return route.continue();
+    if (images && u.protocol === 'https:' && route.request().resourceType() === 'image') return route.continue();
     return route.abort();
   });
+}
+
+/**
+ * Start Chromium for a render that shows remote images the way the studio
+ * canvas does. Every request goes through a guard proxy (https only, public
+ * addresses only), and lock(page) applies lockDown with images allowed.
+ * Returns { browser, lock(page), close() }.
+ */
+export async function launchGuarded(pw) {
+  const proxy = await startGuardProxy({ allowHttp: false });
+  let browser;
+  try {
+    browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: [...launchArgs(), ...guardedArgs(proxy.port)] });
+  } catch (e) { await proxy.close(); throw e; }
+  return {
+    browser,
+    lock: (page) => lockDown(page, { images: true }),
+    close: async () => { try { await browser.close(); } catch {} await proxy.close(); },
+  };
 }
 
 /* `node scripts/pw.mjs --cache` copies playwright-core into the local cache. */

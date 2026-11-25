@@ -1,6 +1,6 @@
 {
   "name": "drafthouse-studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Drafthouse Studio: an open design canvas for agent harnesses (Hermes, Pantheon, Claude Code and others), with bring-your-own-key as an alternative",
   "type": "commonjs",

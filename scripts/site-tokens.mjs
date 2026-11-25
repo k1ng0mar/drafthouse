@@ -7,23 +7,8 @@
  *
  * Prints one JSON line: { ok, title, measured: {...}, vars: {...}, shot? }
  */
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import { findPlaywright, findChrome, launchArgs } from './pw.mjs';
-
-const { isPrivateAddress } = createRequire(import.meta.url)('../lib/netguard.js');
-import dns from 'node:dns';
-
-/** Does a hostname resolve to any private address? Cached per run. */
-const lookups = new Map();
-function resolvesPrivate(host) {
-  if (!lookups.has(host)) {
-    lookups.set(host, dns.promises.lookup(host, { all: true })
-      .then((addrs) => addrs.some((a) => isPrivateAddress(a.address)))
-      .catch(() => true));
-  }
-  return lookups.get(host);
-}
+import { startGuardProxy, guardedArgs } from './netproxy.mjs';
 
 const url = process.argv[2];
 const shotPath = process.argv[3] || null;
@@ -33,28 +18,33 @@ const pw = findPlaywright();
 if (!pw) done({ ok: false, why: 'playwright-core is not installed. Run npm install in the studio folder.' });
 
 let browser;
+let proxy = null;
 try {
-  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: launchArgs() });
+  // The caller checked that the site's host is public. The page can still
+  // pull in subresources, or be redirected, to this machine or the local
+  // network. Every request, redirect hops included, goes through a guard
+  // proxy that resolves each host itself and refuses internal addresses.
+  const guarded = process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS !== '1';
+  if (guarded) proxy = await startGuardProxy({ allowHttp: true });
+  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: [...launchArgs(), ...(proxy ? guardedArgs(proxy.port) : [])] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 DrafthouseStudio' });
   const page = await ctx.newPage();
-  // The caller checked that the site's host is public; a page can still pull
-  // in subresources from this machine or the local network. Refuse those.
-  if (process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS !== '1') {
-    // Each request's host is checked (IP literals directly, names by DNS).
-    // Redirect hops are followed by the browser without passing through here.
-    await page.route('**/*', async (route) => {
+  if (guarded) {
+    // Only web and inline content; the proxy then checks every web request.
+    await page.route('**/*', (route) => {
       let u;
       try { u = new URL(route.request().url()); } catch { return route.abort(); }
-      if (!/^https?:$/.test(u.protocol)) return /^(data|blob|about):$/.test(u.protocol) ? route.continue() : route.abort();
-      const h = u.hostname.replace(/^\[|\]$/g, '');
-      if (/^localhost$|\.localhost$|\.local$|\.internal$/i.test(h)) return route.abort();
-      const literal = /^[\d.]+$/.test(h) || h.includes(':');
-      if (literal ? isPrivateAddress(h) : await resolvesPrivate(h)) return route.abort();
-      return route.continue();
+      return /^(https?|data|blob|about):$/.test(u.protocol) ? route.continue() : route.abort();
     });
   }
   const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  if (resp && resp.status() >= 400) { await browser.close(); done({ ok: false, why: `The site answered ${resp.status()}` }); }
+  // A refused hop on the way to the page itself (a redirect to an internal
+  // address) shows up as the proxy's 403 or a failed navigation.
+  if (proxy && proxy.blocked.length && (!resp || resp.status() === 403) ) {
+    await browser.close(); await proxy.close();
+    done({ ok: false, why: `The site led to an address that is not public (${proxy.blocked[0]}). Imports only read public sites.` });
+  }
+  if (resp && resp.status() >= 400) { await browser.close(); if (proxy) await proxy.close(); done({ ok: false, why: `The site answered ${resp.status()}` }); }
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.waitForTimeout(500);
@@ -174,8 +164,13 @@ try {
     shot = shotPath;
   }
   await browser.close();
+  if (proxy) await proxy.close();
   done({ ok: true, url: page.url(), ...data, shot });
 } catch (e) {
   try { if (browser) await browser.close(); } catch {}
+  try { if (proxy) await proxy.close(); } catch {}
+  if (proxy && proxy.blocked.length && /ERR_TUNNEL|ERR_PROXY|ERR_CONNECTION_REFUSED|ERR_EMPTY|ERR_HTTP_RESPONSE_CODE_FAILURE/i.test(String(e && e.message))) {
+    done({ ok: false, why: `The site led to an address that is not public (${proxy.blocked[0]}). Imports only read public sites.` });
+  }
   done({ ok: false, why: String(e && e.message || e).split('\n')[0].slice(0, 240) });
 }

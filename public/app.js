@@ -238,9 +238,18 @@ async function renderArtifact(html, final) {
   // nothing and the frame shipped without the runtime: sliders, comments and
   // props were all silently dead. Append when the tag is absent.
   const script = '<script id="__dh_runtime">' + runtimeSrc + '<\/script>';
-  const doc = /<\/body>/i.test(html)
-    ? html.replace(/<\/body>/i, script + '</body>')
-    : html + script;
+  // A finished design is tagged element by element so hand edits can be
+  // applied to the source (state.frameDoc), not copied out of the live page,
+  // where the design's own scripts and the studio's runtime have changed it.
+  let page = html;
+  state.frameDoc = null;
+  if (final) {
+    state.frameDoc = tagSource(html);
+    page = serializeDoc(state.frameDoc, { keepTags: true });
+  }
+  const doc = /<\/body>/i.test(page)
+    ? page.replace(/<\/body>/i, script + '</body>')
+    : page + script;
   // Edits posted by this frame belong to the screen it was rendered for, even
   // if they arrive after the user has clicked another tab.
   state.frameTarget = editTarget();
@@ -263,6 +272,42 @@ async function renderArtifact(html, final) {
   if (final) {
     $('code-pre').textContent = html;
   }
+}
+
+/** Parse a design and number every element (data-dh-i), so the frame can name what was edited. */
+function tagSource(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.__hadDoctype = /^\s*<!doctype/i.test(html);
+  let i = 0;
+  for (const el of doc.querySelectorAll('*')) el.setAttribute('data-dh-i', String(i++));
+  return doc;
+}
+/** A parsed design back to HTML; the element numbers are removed unless asked for. */
+function serializeDoc(doc, { keepTags = false } = {}) {
+  const root = doc.documentElement.cloneNode(true);
+  if (!keepTags) for (const el of root.querySelectorAll('[data-dh-i]')) el.removeAttribute('data-dh-i');
+  if (!keepTags) root.removeAttribute('data-dh-i');
+  return (doc.__hadDoctype || doc.doctype ? '<!DOCTYPE html>\n' : '') + root.outerHTML;
+}
+/**
+ * Apply a hand edit reported by the frame to the source. Returns the new
+ * source HTML, or null when the element is not part of the source (the
+ * design's own script built it), which cannot be saved.
+ */
+function applyFramePatch(patch) {
+  const doc = state.frameDoc;
+  if (!doc || patch.i == null || !/^\d+$/.test(String(patch.i))) return null;
+  const el = doc.querySelector(`[data-dh-i="${patch.i}"]`);
+  if (!el) return null;
+  if (typeof patch.text === 'string') el.textContent = patch.text;
+  if ('style' in patch) {
+    if (patch.style) el.setAttribute('style', String(patch.style));
+    else el.removeAttribute('style');
+  }
+  return serializeDoc(doc);
+}
+function notEditable() {
+  addMsg('system-note', 'That part of the page is built by the design\'s own script, so it can\'t be edited by hand. Ask for the change in the chat instead.');
 }
 
 function postCanvas(msg) {
@@ -720,11 +765,15 @@ window.addEventListener('message', (e) => {
   } else if (msg.type === 'dh-text-edited') {
     // The design shares a window with the runtime; only accept an edit the
     // user can actually be making right now.
-    if (inMode('edit') && typeof msg.fullHTML === 'string') saveCanvasHtml(msg.fullHTML);
+    if (!inMode('edit') || typeof msg.text !== 'string') return;
+    const html = applyFramePatch({ i: msg.i, text: msg.text });
+    if (html) saveCanvasHtml(html); else notEditable();
   } else if (msg.type === 'dh-arranged') {
-    if (!inMode('arrange') || typeof msg.fullHTML !== 'string') return;
+    if (!inMode('arrange')) return;
+    const html = applyFramePatch({ i: msg.i, style: msg.style || '' });
+    if (!html) return notEditable();
     arrangeDirty = true;
-    saveCanvasHtml(msg.fullHTML);
+    saveCanvasHtml(html);
   } else if (msg.type === 'dh-arrange-selected') {
     $('arrange-target').textContent = msg.label;
     $('arrange-bar').classList.add('has-target');

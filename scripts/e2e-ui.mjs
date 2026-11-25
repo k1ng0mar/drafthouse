@@ -796,6 +796,56 @@ const TESTS = [
       };
     },
   },
+
+  {
+    name: 'edits-save-source-not-runtime',
+    async run(page) {
+      const pid = realDesign;
+      await openStudio(page, pid);
+      const original = await page.evaluate(async (id) => (await (await fetch('/api/projects/' + id)).json()).artboards[0].html, pid);
+      const design = '<!DOCTYPE html><html lang="en"><head><title>Runtime test</title></head><body><h1 id="h">Source heading</h1>'
+        + '<script>document.body.insertAdjacentHTML("beforeend", "<p id=\\"gen\\">built by script</p>");</script></body></html>';
+      await page.evaluate(async ({ id, html }) => {
+        await fetch('/api/projects/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ artifact: { html }, note: 'runtime test' }) });
+      }, { id: pid, html: design });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction((id) => document.documentElement.dataset.project === id, pid, { timeout: 30000 });
+      await page.waitForTimeout(800);
+      const frame = page.frameLocator('#canvas');
+      const builtLive = await frame.locator('#gen').count();
+      await page.click('#mode-edit');
+      await page.waitForTimeout(300);
+      await frame.locator('#h').click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' EDITED');
+      await page.click('#mode-view');
+      await page.waitForTimeout(1500);
+      const saved = await page.evaluate(async (id) => (await (await fetch('/api/projects/' + id)).json()).artboards[0].html, pid);
+      // An edit on script-built content is refused, not saved.
+      await page.click('#mode-edit');
+      await page.waitForTimeout(300);
+      await frame.locator('#gen').click();
+      await page.keyboard.type('X');
+      await page.click('#mode-view');
+      await page.waitForTimeout(1200);
+      const note = await page.evaluate(() => [...document.querySelectorAll('.msg.system-note')].some((n) => /built by the design/.test(n.textContent)));
+      const s = await shot(page, 'edit-source');
+      await page.evaluate(async ({ id, html }) => {
+        await fetch('/api/projects/' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ artifact: { html } }) });
+      }, { id: pid, html: original });
+      return {
+        shots: [s], notes: { builtLive, saved: saved.slice(0, 300) },
+        checks: [
+          ['the design script ran in the canvas', builtLive === 1],
+          ['the text edit is saved', /Source heading EDITED/.test(saved)],
+          ['script-built content is not saved into the source', !/id="gen"/.test(saved)],
+          ['the design script is kept, once', (saved.match(/insertAdjacentHTML/g) || []).length === 1],
+          ['no studio markers in the source', !/data-dh-i|contenteditable|__dh_/.test(saved)],
+          ['editing script-built content is refused with a note', note],
+        ],
+      };
+    },
+  },
 ];
 
 const selected = TESTS.filter((t) => !only || t.name.includes(only));

@@ -141,15 +141,19 @@ Model providers, the chosen harness and the review model are set in the studio (
 The studio has no accounts: it trusts whoever can reach `127.0.0.1:<PORT>`. What it defends against is other websites open in the same browser, and untrusted content (model-written designs, uploaded files, imported sites and repos).
 
 - **Other websites:** requests whose `Host` name is not `127.0.0.1`, `localhost` or `[::1]` are refused, which defeats DNS rebinding (any port is fine, so SSH forwards work). Writes from another origin and cross-site API requests (by `Sec-Fetch-Site`) are refused; the one exception is loading attachment images, because designs render in an opaque-origin sandbox. The studio page cannot be framed.
-- **Designs:** the canvas, thumbnails and Present run designs in sandboxed iframes, and exported HTML is served with `Content-Security-Policy: sandbox`, so a design's scripts never get the studio's origin. Headless renders (gate, screenshots, PDF, PowerPoint) are offline: only inline content and the Fontshare and Google Fonts hosts load.
+- **Designs:** the canvas, thumbnails and Present run designs in sandboxed iframes, and exported HTML is served with `Content-Security-Policy: sandbox`, so a design's scripts never get the studio's origin. Headless renders allow only inline content and the Fontshare and Google Fonts hosts, plus, for exports and critic screenshots, https images. Those renders run behind a guard proxy that refuses private, loopback and link-local addresses. The gate's rendered checks stay fully offline.
 - **Uploads:** Office files go through a ZIP reader that checks sizes, offsets, overlaps and CRCs, and XML is scanned in linear time, so hostile files fail fast instead of stalling the server. Attachments are served with a sandbox CSP and `nosniff`.
-- **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser also refuses subresource requests to such hosts. Redirect hops inside the browser are not re-checked. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
-- **Harnesses:** an agent CLI runs in a fresh temporary directory that is deleted afterwards, and is stopped when you close the tab. It runs with your environment and its own login, so it can do whatever that CLI can do (Copilot CLI is started with `--allow-all-tools`). Choose harnesses you trust.
+- **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser sends every request, redirect hops included, through a guard proxy that resolves each host itself and refuses those addresses. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
+- **Harnesses:** an agent CLI runs in a fresh temporary directory that is deleted afterwards, and is stopped when you close the tab. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever that CLI allows in headless mode. Copilot CLI may write files inside its run folder and is refused shell commands. Choose harnesses you trust.
 
 ## Layout
 
 ```
-server.js          HTTP server: static files, REST, SSE streaming
+server.js          starts the server and dispatches requests
+lib/http.js        responses, request bodies, SSE, static files, Host/Origin checks
+lib/routes/        the REST API, one file per area: setup, projects, exports, systems, harness
+lib/pipeline.js    generate, refine and interview runs; the gate loop; model turns
+lib/artifacts.js   screens, versions, slider overrides, standalone documents for export
 mcp-server.js      stdio MCP server
 public/            browser UI, vanilla JS: home, workspace, canvas runtime, setup
 lib/gateway.js     OpenAI-compatible model client
@@ -166,6 +170,7 @@ lib/profile.js     which gate rule families apply to which artifact type
 lib/designsystem.js  design systems: builtin, generated, CSS import
 lib/dsimport.js    design systems from a live site or a repo
 lib/netguard.js    refuses private and loopback addresses for imports
+scripts/netproxy.mjs  guard proxy for headless Chromium: checks every request, redirects included
 lib/attachments.js uploads: storage, prompt parts, inlining
 lib/extract.js     DOCX, PPTX, XLSX and text extraction, image sizes
 lib/zip.js         ZIP reader and writer on node:zlib
@@ -180,7 +185,7 @@ scripts/           render workers (gate-render, shot, export-render, site-tokens
 scripts/fixtures/  test files and the browser suite's seed data (e2e-data/)
 ```
 
-A request goes `server.js` route → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `server.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs, up to three fix rounds, and the critic → the result lands on the active screen (`landArtifact`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
+A request goes `server.js` → a route in `lib/routes/` or `lib/pipeline.js` → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `pipeline.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs, up to three fix rounds, and the critic → the result lands on the screen the run started on (`landArtifact` in `artifacts.js`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
 
 Projects, design systems and provider config live in `data/`, which is git-ignored. `data/config.json` holds API keys and is written with mode 600.
 

@@ -74,7 +74,7 @@
     parent.postMessage(JSON.stringify({
       type: 'dh-selected',
       selector: buildSelector(el),
-      outerHTML: el.outerHTML.slice(0, 2000),
+      outerHTML: el.outerHTML.replace(/ data-dh-i="\d+"/g, '').slice(0, 2000),
       label: el.tagName.toLowerCase() +
         (el.id ? '#' + el.id : '') +
         (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''),
@@ -87,27 +87,6 @@
       parent.postMessage(JSON.stringify({ type: 'dh-escape' }), '*');
     }
   });
-
-  /* The document as the user's design, without anything the studio added:
-   * runtime script, highlight and arrange overlays, live override styles,
-   * edit attributes. Every save goes through this. */
-  function cleanHTML() {
-    var root = document.documentElement.cloneNode(true);
-    var drop = root.querySelectorAll('#__dh_highlight, #__dh_arrange, #__dh_runtime, #__dh_overrides, #__dh_knobs, #__dh_guides');
-    for (var i = 0; i < drop.length; i++) drop[i].parentNode.removeChild(drop[i]);
-    // Older saves baked the runtime in without an id.
-    var scripts = root.querySelectorAll('script');
-    for (var s = 0; s < scripts.length; s++) if (/^\s*\/\* Drafthouse canvas runtime/.test(scripts[s].textContent)) scripts[s].parentNode.removeChild(scripts[s]);
-    var ed = root.querySelectorAll('[contenteditable], [data-dh-editable], [data-dh-sel]');
-    for (var j = 0; j < ed.length; j++) {
-      ed[j].removeAttribute('contenteditable');
-      ed[j].removeAttribute('data-dh-editable');
-      ed[j].removeAttribute('data-dh-sel');
-    }
-    var body = root.querySelector('body');
-    if (body && body.style.cursor) { body.style.cursor = ''; if (!body.getAttribute('style')) body.removeAttribute('style'); }
-    return '<!DOCTYPE html>\n' + root.outerHTML;
-  }
 
   /* Direct text editing */
   function enableTextEdit(on) {
@@ -138,10 +117,11 @@
     if (mode !== 'edit') return;
     var el = e.target;
     if (!el || !el.getAttribute || !el.getAttribute('contenteditable')) return;
+    // Report the edit, not the page: the parent applies it to the source.
     parent.postMessage(JSON.stringify({
       type: 'dh-text-edited',
-      text: el.textContent.trim(),
-      fullHTML: cleanHTML(),
+      i: el.getAttribute('data-dh-i'),
+      text: el.textContent,
     }), '*');
   }, true);
 
@@ -256,9 +236,12 @@
     if (arr.undo.length > 60) arr.undo.shift();
   }
 
-  function commit() {
+  /** Report an element's new inline style; the parent applies it to the source. */
+  function commit(el) {
+    el = el || arr.el;
     placeBox();
-    parent.postMessage(JSON.stringify({ type: 'dh-arranged', fullHTML: cleanHTML() }), '*');
+    if (!el) return;
+    parent.postMessage(JSON.stringify({ type: 'dh-arranged', i: el.getAttribute('data-dh-i'), style: el.getAttribute('style') || '' }), '*');
   }
 
   /* Edges and centres an element snaps to: its parent's content box and its siblings. */
@@ -411,7 +394,7 @@
     if (!last) return;
     if (last.style == null) last.el.removeAttribute('style'); else last.el.setAttribute('style', last.style);
     if (!arr.el || arr.el !== last.el) selectArrange(last.el);
-    commit();
+    commit(last.el);
   }
 
   document.addEventListener('pointerdown', function (e) {

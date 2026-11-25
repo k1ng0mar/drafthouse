@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { findPlaywright, findChrome, launchArgs, lockDown } from './pw.mjs';
+import { findPlaywright, launchGuarded } from './pw.mjs';
 
 const SLIDE_W = 1920;
 const SLIDE_H = 1080;
@@ -26,14 +26,18 @@ const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
 const pw = findPlaywright();
 if (!pw) out({ ok: false, why: 'playwright-core is not installed. Run npm install in the studio folder.' });
 
-let browser;
+let render = null;
 try {
-  browser = await pw.chromium.launch({ headless: true, executablePath: findChrome(), args: launchArgs() });
+  // Remote https images load as they do on the canvas; the guard proxy keeps
+  // every request off this machine and the local network.
+  render = await launchGuarded(pw);
+  const { browser } = render;
   const isSlides = job.mode === 'slides' || job.type === 'slides';
   const width = isSlides ? SLIDE_W : job.type === 'mobile-app' ? 430 : 1280;
   const page = await browser.newPage({ viewport: { width, height: isSlides ? SLIDE_H : 900 }, deviceScaleFactor: 1 });
-  await lockDown(page);
-  await page.setContent(job.html, { waitUntil: 'load', timeout: 30000 });
+  await render.lock(page);
+  // A slow remote image must not sink the export: render what has arrived.
+  await page.setContent(job.html, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (!/timeout/i.test(e.message)) throw e; });
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.waitForTimeout(300);
   // Scroll-triggered reveals would export as blank: show everything.
@@ -101,7 +105,7 @@ try {
       const h = await page.evaluate(() => Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)));
       await page.pdf({ path: file, printBackground: true, width: width + 'px', height: Math.min(h, 19000) + 'px', margin: { top: '0', bottom: '0', left: '0', right: '0' } });
     }
-    await browser.close();
+    await render.close();
     out({ ok: true, file, pages: slideCount || 1 });
   }
 
@@ -207,9 +211,9 @@ try {
     });
     slides.push({ file, boxes: info.boxes });
   }
-  await browser.close();
+  await render.close();
   out({ ok: true, slides, detected: slideCount });
 } catch (e) {
-  try { if (browser) await browser.close(); } catch {}
+  try { if (render) await render.close(); } catch {}
   out({ ok: false, why: String(e && e.message || e).slice(0, 300) });
 }

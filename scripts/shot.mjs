@@ -10,7 +10,7 @@
  *   3. the web-designer skill folder, if present
  */
 import fs from 'node:fs';
-import { findPlaywright, findChrome as findChromePath, launchArgs, lockDown } from './pw.mjs';
+import { findPlaywright, launchGuarded } from './pw.mjs';
 
 const file = process.argv[2];
 const out = process.argv[3] || 'shot.png';
@@ -22,14 +22,15 @@ try {
   const pw = findPlaywright();
   if (!pw) { console.error('playwright-core not found'); process.exit(2); }
   const html = fs.readFileSync(file, 'utf8');
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromePath(), args: launchArgs() });
-  const page = await browser.newPage({ viewport: { width, height } });
-  await lockDown(page);
-  await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+  // The critic sees remote https images, as the canvas shows them.
+  const render = await launchGuarded(pw);
+  const page = await render.browser.newPage({ viewport: { width, height } });
+  await render.lock(page);
+  await page.setContent(html, { waitUntil: 'load', timeout: 15000 }).catch((e) => { if (!/timeout/i.test(e.message)) throw e; });
   await page.waitForTimeout(500); // fonts / layout settle
   // The whole page: the critic judges the full scroll, not just the first screen.
   await page.screenshot({ path: out, fullPage: true });
-  await browser.close();
+  await render.close();
   console.log(out);
 } catch (e) {
   console.error('shot failed:', e.message);

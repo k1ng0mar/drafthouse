@@ -50,6 +50,11 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
 
   ok('heavy shadow with unitless 0 offset is flagged (blur parsed as NaN before)',
     rules('<style>.c{box-shadow:0 20px 60px rgba(0,0,0,.3)}</style>').includes('restraint-shadows'));
+  ok('a heavy shadow written colour-first is flagged (the colour hid the blur before)',
+    rules('<style>.c{box-shadow:rgba(0,0,0,.3) 0 20px 60px}</style>').includes('restraint-shadows'));
+  ok('a hex colour is not read as a length', !rules('<style>.c{box-shadow:#0004 0 1px 2px}</style>').includes('restraint-shadows'));
+  ok('a heavy shadow in rem behind a colour-mix() colour is flagged',
+    rules('<style>.c{box-shadow:color-mix(in oklch, var(--ink) 20%, transparent) 0 1.5rem 4rem}</style>').includes('restraint-shadows'));
   ok('a light shadow is not flagged', !rules('<style>.c{box-shadow:0 1px 2px rgba(0,0,0,.1)}</style>').includes('restraint-shadows'));
   ok('uppercase micro-label class with leading whitespace is an eyebrow (block was never trimmed)',
     rules('<style>\n  .lbl { text-transform: uppercase; font-size: 11px; letter-spacing: .1em }\n</style><p class="lbl">A</p>').includes('tell-eyebrow'));
@@ -213,6 +218,96 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   const pj = path.join(tmpData, 'projects', legacy.id, 'project.json');
   fs.writeFileSync(pj, JSON.stringify({ ...legacy, artboards: undefined, artifact: { html: '<p>old</p>' } }));
   ok('a project from before screens keeps the same screen id across loads', store.loadProject(legacy.id).artboards[0].id === store.loadProject(legacy.id).artboards[0].id);
+}
+
+// Contrast repair called a luminance() helper that no longer existed, so the
+// first render-contrast finding in a real run ended it with a ReferenceError.
+{
+  ok('compliantColor darkens text on a light ground', gate.compliantColor('#999999', '#ffffff', 4.5) === '#737373');
+  ok('compliantColor lightens text on a dark ground', gate.compliantColor('#555555', '#000000', 4.5) != null);
+  const fixed = gate.autoFixContrast('<style>p{color:#999999}</style>', [{ rule: 'render-contrast', message: 'text #999999 on #ffffff is 2.8:1, needs 4.5' }]);
+  ok('autoFixContrast rewrites the failing colour', fixed.changed && /color:#737373/.test(fixed.html), fixed);
+}
+
+// The shipped default was the cream / Georgia / orange kit the gate and the
+// prompts call an AI tell. An untouched copy of it is upgraded; an edited one stays.
+{
+  const old = { id: 'default', name: 'Default', source: 'builtin', tokens: {
+    colors: { background: '#faf9f7', surface: '#ffffff', text: '#1a1a1a', muted: '#6b6b6b', accent: '#c2410c', accentText: '#ffffff', border: '#e5e2dc' },
+    fonts: { heading: '"Georgia", "Times New Roman", serif', body: '"Helvetica Neue", Arial, sans-serif', mono: '"SF Mono", "Consolas", monospace' },
+    spacing: { unit: '8px', scale: [4, 8] }, radius: '10px' }, guidance: 'Calm, editorial.' };
+  const sysBg = designsystem.DEFAULT_SYSTEM.tokens.colors.background;
+  ok('the default system is not a cream ground', !gate.isCream(sysBg), sysBg);
+  ok('the default system does not use a serif heading', !/serif"?\s*$/.test(designsystem.DEFAULT_SYSTEM.tokens.fonts.heading.replace(/sans-serif/g, '')));
+  store.saveSystem(JSON.parse(JSON.stringify(old)));
+  designsystem.ensureDefault();
+  ok('an untouched old default is upgraded', store.loadSystem('default').tokens.colors.background === sysBg);
+  const edited = JSON.parse(JSON.stringify(old));
+  edited.tokens.colors.accent = '#123456';
+  store.saveSystem(edited);
+  designsystem.ensureDefault();
+  ok('a default the user edited is kept', store.loadSystem('default').tokens.colors.accent === '#123456');
+}
+
+// Harness runs: Copilot ran with --allow-all-tools (shell included), and every
+// harness inherited the studio's own settings.
+{
+  const adapters = require('../lib/adapters');
+  const saved = { ...process.env };
+  process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS = '1';
+  process.env.PORT = '7749';
+  const env = adapters.harnessEnv('/tmp/run-x');
+  ok('harness env drops the studio settings', !('DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS' in env) && !('DRAFTHOUSE_DATA' in env) && !('PORT' in env));
+  ok('harness env keeps the user setup the CLI needs', env.HOME === process.env.HOME && env.PATH === process.env.PATH);
+  ok('harness env points PWD at the run folder', env.PWD === '/tmp/run-x');
+  for (const k of ['DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS', 'PORT']) { if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
+  const cp = adapters.DEFS.copilot.buildArgs('x');
+  ok('Copilot no longer gets every tool', !cp.includes('--allow-all-tools') && !cp.includes('--allow-all'));
+  ok('Copilot is refused the shell', cp.join(' ').includes('--deny-tool shell'));
+}
+
+// site-tokens: a public page could redirect the headless browser to this
+// machine; page.route() never saw redirect hops. The guard proxy sees every
+// request and refuses internal destinations before connecting.
+{
+  const http = await import('node:http');
+  const net = await import('node:net');
+  const { startGuardProxy, guardedArgs } = await import('./netproxy.mjs');
+  let hits = 0;
+  const canary = http.createServer((req, res) => { hits++; res.end('secret'); });
+  await new Promise((r) => canary.listen(0, '127.0.0.1', r));
+  const cport = canary.address().port;
+  const proxy = await startGuardProxy({ allowHttp: true });
+  const viaProxy = (target) => new Promise((resolve) => {
+    const req = http.request({ host: '127.0.0.1', port: proxy.port, method: 'GET', path: target, headers: { host: new URL(target).host } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', () => resolve('error'));
+    req.end();
+  });
+  const tunnel = (target) => new Promise((resolve) => {
+    const s = net.connect(proxy.port, '127.0.0.1', () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`));
+    s.once('data', (d) => { resolve(String(d).split('\r\n')[0]); s.destroy(); });
+    s.on('error', () => resolve('error'));
+  });
+  ok('guard proxy refuses plain http to loopback', (await viaProxy(`http://127.0.0.1:${cport}/x`)) === 403);
+  ok('guard proxy refuses http to localhost by name', (await viaProxy(`http://localhost:${cport}/x`)) === 403);
+  ok('guard proxy refuses http to the cloud metadata address', (await viaProxy('http://169.254.169.254/latest/')) === 403);
+  ok('guard proxy refuses an IPv6-mapped loopback', (await viaProxy(`http://[::ffff:127.0.0.1]:${cport}/x`)) === 403);
+  ok('guard proxy refuses a tunnel to loopback', /403/.test(await tunnel('127.0.0.1:443')));
+  ok('guard proxy refuses a tunnel to localhost', /403/.test(await tunnel('localhost:443')));
+  ok('guard proxy refuses a tunnel to a non-https port', /403/.test(await tunnel('example.com:22')));
+  ok('the internal server was never reached', hits === 0, hits);
+  ok('blocked destinations are recorded', proxy.blocked.length >= 7, proxy.blocked);
+  const httpsOnly = await startGuardProxy({ allowHttp: false });
+  const plain = await new Promise((resolve) => {
+    const req = http.request({ host: '127.0.0.1', port: httpsOnly.port, path: 'http://example.com/' }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', () => resolve('error'));
+    req.end();
+  });
+  ok('a https-only proxy refuses plain http even to public hosts', plain === 403);
+  ok('browser flags stop Chromium from sending loopback around the proxy', guardedArgs(1).includes('--proxy-bypass-list=<-loopback>'));
+  await proxy.close();
+  await httpsOnly.close();
+  canary.close();
 }
 
 fs.rmSync(tmpData, { recursive: true, force: true });

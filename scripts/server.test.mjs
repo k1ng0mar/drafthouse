@@ -80,6 +80,9 @@ try {
   // Lock: start a generation that the fake model holds open, then try two more.
   const first = fetch(B + '/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: pid, brief: 'first brief, just build it' }) });
   for (let i = 0; i < 40 && !release; i++) await new Promise((r) => setTimeout(r, 100));
+  // While it runs, the user renames the project and adds a screen.
+  await raw('POST', `/api/projects/${pid}`, { body: { name: 'Renamed during generation' } });
+  const addedDuring = json(await raw('POST', `/api/projects/${pid}/artboards`, { body: { name: 'Added during' } })).artboardId;
   const second = await raw('POST', '/api/generate', { body: { projectId: pid, brief: 'second' } });
   const third = await raw('POST', '/api/generate', { body: { projectId: pid, brief: 'third' } });
   ok('a second generation on a busy project is a 409', second.status === 409, second);
@@ -91,7 +94,14 @@ try {
   await firstRes.text();
   const after = json(await raw('GET', `/api/projects/${pid}`));
   ok('the held generation completed and saved a version', (after.versions || []).length === 1, after.versions);
+  ok('a rename made during a generation survives it', after.name === 'Renamed during generation', after.name);
+  ok('a screen added during a generation survives it', after.artboards.some((a) => a.id === addedDuring));
+  ok('the generation landed on its own screen', after.artboards.find((a) => a.id !== addedDuring && a.html && /Fake page/.test(a.html)) !== undefined);
 
+  // The generation's design is on the first screen; the user is on the added one.
+  const genScreen = after.artboards.find((a) => a.id !== addedDuring).id;
+  ok('the user\'s screen switch during the generation is kept', after.activeArtboard === addedDuring);
+  await raw('POST', `/api/projects/${pid}/artboards/${genScreen}`, { body: { activate: true } });
   // Version numbers keep rising past the cap of 20 kept versions.
   for (let i = 0; i < 24; i++) await raw('POST', `/api/projects/${pid}`, { body: { artifact: { html: `<html><body>v${i}</body></html>` }, note: 'edit ' + i } });
   const vs = json(await raw('GET', `/api/projects/${pid}`)).versions || [];
@@ -137,6 +147,22 @@ try {
   const saved = JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8'));
   ok('a masked key is dropped when the base URL changes', saved.providers[0].apiKey === '' && saved.providers[0].baseUrl === 'https://evil.example/v1');
   ok('config.json stays owner-only', (fs.statSync(path.join(data, 'config.json')).mode & 0o777) === 0o600);
+
+  // Every route module answers after the server.js split (a moved inline
+  // require broke the palette preview once): no 500s, real data back.
+  const axes = json(await raw('GET', '/api/axes'));
+  ok('axes list palettes', Array.isArray(axes.palettes) && axes.palettes.length > 0);
+  const preview = await raw('GET', `/api/palettes/${axes.palettes[0].id}/preview?hue=120&chroma=0.03`);
+  ok('palette preview retints', preview.status === 200 && /^#/.test(json(preview).tokens.background || ''), preview.body.slice(0, 200));
+  ok('design systems list', (await raw('GET', '/api/design-systems')).status === 200);
+  ok('the default design system loads', json(await raw('GET', '/api/design-systems/default')).id === 'default');
+  const detect = json(await raw('GET', '/api/setup/detect'));
+  ok('setup detection points at the real MCP server file', fs.existsSync(detect.mcpPath || ''), detect.mcpPath);
+  const statuses = {};
+  for (const p of ['knobs', 'props', 'handoff', 'attachments', 'export', 'export/all']) statuses[p] = (await raw('GET', `/api/projects/${pid}/${p}`)).status;
+  ok('project and export routes answer without a server error', Object.values(statuses).every((st) => st < 500), statuses);
+  const ab = await raw('POST', `/api/projects/${pid}/artboards`, { body: { name: 'Second' } });
+  ok('a screen can be added', ab.status === 200, ab.body.slice(0, 200));
 } finally {
   child.kill();
   model.close();

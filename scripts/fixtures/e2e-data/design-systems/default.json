@@ -4,18 +4,18 @@
   "source": "builtin",
   "tokens": {
     "colors": {
-      "background": "#faf9f7",
-      "surface": "#ffffff",
-      "text": "#1a1a1a",
-      "muted": "#6b6b6b",
-      "accent": "#c2410c",
+      "background": "#ffffff",
+      "surface": "#f4f5f6",
+      "text": "#16181c",
+      "muted": "#5a616b",
+      "accent": "#0b6b58",
       "accentText": "#ffffff",
-      "border": "#e5e2dc"
+      "border": "#dcdfe3"
     },
     "fonts": {
-      "heading": "\"Georgia\", \"Times New Roman\", serif",
-      "body": "\"Helvetica Neue\", Arial, sans-serif",
-      "mono": "\"SF Mono\", \"Consolas\", monospace"
+      "heading": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif",
+      "body": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif",
+      "mono": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace"
     },
     "spacing": {
       "unit": "8px",
@@ -31,7 +31,7 @@
         96
       ]
     },
-    "radius": "10px"
+    "radius": "6px"
   },
-  "guidance": "Calm, editorial, generous whitespace. Strong typographic hierarchy. One accent color used sparingly. No gradients, no emoji, no decorative noise."
+  "guidance": "Plain and exact: white ground, cool greys, one deep green accent kept for actions and key data. Hierarchy from size and weight in one sans family. No gradients, no emoji, no decorative noise."
 }
