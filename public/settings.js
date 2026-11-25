@@ -48,6 +48,7 @@ function openSettings() {
   for (const p of state.config.providers || []) list.appendChild(providerCard(p));
   if (!(state.config.providers || []).length) list.appendChild(providerCard({}));
   $('review-model').value = state.config.reviewModel || '';
+  $('photos-on').checked = state.config.photos !== false;
   $('settings-dialog').showModal();
 }
 
@@ -73,7 +74,7 @@ $('settings-save').onclick = async () => {
     });
   }
   try {
-    state.config = await api('/api/config', { providers, active: active || undefined, reviewModel: $('review-model').value.trim() || null });
+    state.config = await api('/api/config', { providers, active: active || undefined, reviewModel: $('review-model').value.trim() || null, photos: $('photos-on').checked });
     if ((state.config.keysDropped || []).length) {
       addMsg('system-note', `The base URL of ${state.config.keysDropped.join(', ')} changed, so its saved key was removed. Enter the key again for the new endpoint.`);
     }

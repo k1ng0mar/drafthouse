@@ -248,6 +248,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .setup-done-line { font-size: 15px; margin-bottom: 16px; }
 .review-model-row { display: block; font-size: 12px; color: var(--on-surface-var); margin-top: 14px; }
 .review-model-row input { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--outline); border-radius: var(--r-sm, 6px); background: var(--bg); color: var(--on-surface); padding: 7px 10px; font: inherit; font-size: 13px; }
+.photos-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 12px; color: var(--on-surface-var); margin-top: 12px; }
+.photos-row .dialog-hint { flex-basis: 100%; margin: 0 0 0 22px; }
 .msg.error .bubble { background: #FCEBEA; border: 1px solid var(--error-cont); color: var(--error); }
 
 /* suggestions */
@@ -758,6 +760,9 @@ a.icon-btn { text-decoration: none; }
 .msg.activity.fail summary { color: var(--error); }
 .msg.activity ul { margin: 0; padding: 0 12px 8px 28px; color: var(--on-surface-var); font-size: 12.5px; line-height: 1.45; }
 .msg.activity li + li { margin-top: 3px; }
+.msg.activity .finding-action { margin-left: 4px; padding: 1px 8px; border: 1px solid var(--outline); border-radius: 99px; background: transparent; color: var(--on-surface); font: inherit; font-size: 11.5px; cursor: pointer; }
+.msg.activity .finding-action:disabled { cursor: default; opacity: .7; }
+.msg.activity li.ignored { text-decoration: line-through; }
 #suggestions { padding: 0 var(--g-lg) 8px; }
 #composer.composer-card { margin: 0 12px 12px; padding: 10px 10px 8px; border: 1px solid var(--outline-var); border-radius: var(--r-lg); background: var(--bg); box-shadow: 0 1px 2px rgba(40,30,25,.05); }
 #composer.composer-card:focus-within { border-color: var(--tertiary); }

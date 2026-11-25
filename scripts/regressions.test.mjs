@@ -29,6 +29,7 @@ const store = require('../lib/store');
 const attachments = require('../lib/attachments');
 const designsystem = require('../lib/designsystem');
 const oklch = require('../lib/oklch');
+const directions = require('../lib/directions');
 
 let pass = 0;
 let fail = 0;
@@ -264,6 +265,129 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   const cp = adapters.DEFS.copilot.buildArgs('x');
   ok('Copilot no longer gets every tool', !cp.includes('--allow-all-tools') && !cp.includes('--allow-all'));
   ok('Copilot is refused the shell', cp.join(' ').includes('--deny-tool shell'));
+}
+
+// Rules after Impeccable's slop catalogue, the opt-out, and the bakery run's
+// "mailto:" button label (no rule caught it).
+{
+  const pg = (body, css = '') => `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Night bakery</title><style>body{color:#111;background:#fff}${css}</style></head><body>${body}<p>We bake from midnight and deliver to the wards at six.</p></body></html>`;
+  ok('a button labelled with its mailto address is flagged', rules(pg('<a class="btn" href="mailto:o@n.nl">mailto:order@nachtbrood.nl</a>')).includes('copy-raw-link'));
+  ok('a link labelled with the action is not', !rules(pg('<a class="btn" href="mailto:o@n.nl">Email the bakery</a>')).includes('copy-raw-link'));
+  ok('a footer link showing a plain email address is not', !rules(pg('<footer><a href="mailto:o@n.nl">order@nachtbrood.nl</a></footer>')).includes('copy-raw-link'));
+  const linkAsText = '<script type="application/json" id="dh-props">{"props":[{"key":"contact","label":"Contact","type":"url","default":"mailto:o@n.nl"}]}</script><a data-prop="contact" data-prop-href="contact">mailto:o@n.nl</a>';
+  ok('a link prop bound as text is flagged at the source', props.audit(linkAsText).some((f) => f.rule === 'props-refs' && /data-prop-href/.test(f.message)));
+  ok('an em dash in every sentence is flagged', rules(pg('<p>' + Array(12).fill('Bread at night — warm for the ward').join('. ') + '.</p>')).includes('copy-em-dash'));
+  ok('two dashes in a page are not', !rules(pg('<p>Open at night — and on Sundays. Vans leave at six — rain or shine.</p>')).includes('copy-em-dash'));
+  ok('"Not X. Y." slogans are flagged', rules(pg('<h2>Not a bakery. A lifeline.</h2><p>It isn\'t just bread; it\'s care for the night shift.</p>')).includes('copy-forced-contrast'));
+  ok('"theater" is flagged unless the brief is about one', rules(pg('<p>Most hospital food is nutrition theater.</p>')).includes('copy-theater')
+    && !rules(pg('<p>Tickets for the theater on Friday.</p>'), {}, { brief: 'a small theater in Leiden' }).includes('copy-theater'));
+  ok('a skipped heading level is flagged', rules(pg('<h1>Bread</h1><h3>Hours</h3>')).includes('heading-skip'));
+  ok('justified text is flagged', rules(pg('<p class="j">x</p>', '.j{text-align:justify}')).includes('type-justify'));
+  ok('an image with no source is flagged', rules(pg('<img alt="Loaves" data-dh-photo="sourdough loaves">')).includes('broken-image'));
+  ok('an inline image is not', !rules(pg('<img alt="x" src="data:image/png;base64,AA">')).includes('broken-image'));
+  ok('an overshooting easing curve is flagged', rules(pg('<div class="c">x</div>', '.c{transition:transform .3s cubic-bezier(.34,1.56,.64,1)}')).includes('motion-bounce'));
+  ok('a settling curve is not', !rules(pg('<div class="c">x</div>', '.c{transition:transform .3s cubic-bezier(.2,.8,.2,1)}')).includes('motion-bounce'));
+  ok('a 1px border with a wide shadow is flagged', rules(pg('<div class="c">x</div>', '.c{border:1px solid #eee;box-shadow:0 12px 40px rgba(0,0,0,.08)}')).includes('tell-edge-and-shadow'));
+  ok('Geist everywhere is the stock-font tell', require('../lib/typography').audit('<style>body{font-family:Geist,sans-serif}</style>', { name: 'x', headingFamily: 'Zodiak', bodyFamily: 'Switzer' }).some((f) => f.rule === 'type-inter'));
+
+  const hard = pg('<div class="box">x</div>', '.box{box-shadow:6px 6px 0 #111}');
+  ok('a deliberate rule can be marked on any element', !rules(hard.replace('<div class="box">', '<div class="box" data-dh-ignore="tell-hard-shadow">')).includes('tell-hard-shadow'));
+  const marked = gate.markIgnored(hard, 'tell-hard-shadow');
+  ok('markIgnored writes the rule onto <body>', /<body data-dh-ignore="tell-hard-shadow">/.test(marked));
+  ok('marking twice keeps one entry and adds the next', /data-dh-ignore="tell-hard-shadow tell-pill"/.test(gate.markIgnored(gate.markIgnored(marked, 'tell-hard-shadow'), 'tell-pill')));
+  ok('the report says which rules were skipped', (gate.checkStatic(marked, null, { type: 'website' }).ignored || []).includes('tell-hard-shadow'));
+  const lowSys = { tokens: { colors: { text: '#bbbbbb', background: '#ffffff' } } };
+  const tries = pg('<p data-dh-ignore="token-contrast placeholder-content tell-invented-stat">Lorem ipsum, 97% faster.</p>');
+  const kept = gate.checkStatic(tries, lowSys, { type: 'website', brief: 'a bakery' }).findings.map((f) => f.rule);
+  ok('contrast, placeholders and invented numbers cannot be skipped', ['token-contrast', 'placeholder-content', 'tell-invented-stat'].every((r) => kept.includes(r)), kept);
+  ok('markIgnored refuses a rule that cannot be skipped', gate.markIgnored(hard, 'render-contrast') === hard);
+  ok('findings that can be skipped say so', gate.checkStatic(hard, null, { type: 'website' }).findings.find((f) => f.rule === 'tell-hard-shadow').ignorable === true);
+
+  // Stress copy: editable text fields filled long, to find layouts that break.
+  const withProps = '<script type="application/json" id="dh-props">{"props":[{"key":"h","label":"Headline","type":"text","default":"Night bread"},{"key":"u","label":"Link","type":"url","default":"https://x.nl"}]}</script><h1 data-prop="h">Night bread</h1>';
+  const stressed = gate.stressedCopy(withProps);
+  ok('stressedCopy lengthens text fields with an unbroken word', /Night bread Night bread Night bread Verkehrsinfrastrukturgesellschaft/.test(stressed));
+  ok('stressedCopy is null without text fields', gate.stressedCopy('<h1>Plain</h1>') === null);
+}
+
+// Photos: licences, credits, the merge of photos added during a run, and a
+// fill against stubbed search and image hosts (no network).
+{
+  const photos = require('../lib/photos');
+  ok('CC BY and BY-SA are usable, with their version', photos.licenceLabel('by', '2.0') === 'CC BY 2.0' && photos.licenceLabel('CC BY-SA 4.0') === 'CC BY-SA 4.0');
+  ok('public domain and CC0 are usable', photos.licenceLabel('pdm') === 'Public domain' && photos.licenceLabel('cc0') === 'CC0');
+  const keys = photos.keywords('interior of a small bicycle repair workshop, natural light');
+  ok('photo subjects keep their nouns and drop filler', keys.join(' ') === 'bicycle repair workshop', keys);
+  ok('a 1928 shopping arcade is not a bicycle workshop', photos.relevance({ words: '649. City Arcade, Birmingham (c.1928)' }, keys) === 0
+    && photos.relevance({ words: 'Bike workshop - bicycle repair shop' }, keys) === 3);
+  ok('NC, ND and GFDL are refused', ['CC BY-NC 2.0', 'by-nc-sa', 'CC BY-ND 4.0', 'GFDL'].every((l) => photos.licenceLabel(l) === null));
+  const hostile = '<body><img src="x.jpg" data-dh-credit="&lt;script&gt;alert(1)&lt;/script&gt; by me, CC BY 2.0" data-dh-credit-href="javascript:alert(1)"></body>';
+  const cred = photos.credits(hostile);
+  ok('credit text is escaped and only https links are kept', !/<script>/.test(cred) && !/<a href="javascript:/.test(cred) && /&lt;script&gt;/.test(cred), cred);
+  ok('credits rewritten with named entities are not escaped twice', /“Tools” by Ann/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="&ldquo;Tools&rdquo; by Ann, CC BY 2.0"></body>')));
+  ok('credits go in the footer when there is one', /<footer><p>x<\/p><p data-dh-credits/.test(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC0"><footer><p>x</p></footer></body>')));
+  ok('the credits line is rebuilt, not duplicated', (photos.credits(photos.credits('<body><img src="a.jpg" data-dh-credit="“A” by B, CC0"></body>')).match(/data-dh-credits/g) || []).length === 1);
+  ok('the credits line goes when the photos do', !/data-dh-credits/.test(photos.credits('<body><p data-dh-credits>Photos: old.</p></body>')));
+
+  const base = { id: 'p', attachments: [{ id: 'at_1' }] };
+  const fresh = { id: 'p', attachments: [{ id: 'at_1' }, { id: 'at_user' }] };
+  const mine = { id: 'p', attachments: [{ id: 'at_1' }, { id: 'at_photo' }] };
+  const merged = store.mergeProject(fresh, mine, base).attachments.map((a) => a.id);
+  ok('photos a run adds and uploads made meanwhile both survive the save', merged.includes('at_user') && merged.includes('at_photo'), merged);
+  ok('an attachment deleted meanwhile stays deleted', !store.mergeProject({ id: 'p', attachments: [] }, mine, base).attachments.some((a) => a.id === 'at_1'));
+
+  const jpeg = Buffer.from('ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffda0008010100003f00fbd3ffd9', 'hex');
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    asked.push(new URL(u).host);
+    if (u.includes('api.openverse.org')) return new Response(JSON.stringify({ results: [{ url: 'https://img.example-photos.org/loaf.jpg', width: 1600, height: 1000, title: 'Loaves', creator: 'Ana', license: 'by', license_version: '4.0', foreign_landing_url: 'https://example-photos.org/loaf', source: 'flickr' }] }), { headers: { 'content-type': 'application/json' } });
+    if (u.includes('commons.wikimedia.org')) return new Response(JSON.stringify({ query: { pages: {} } }), { headers: { 'content-type': 'application/json' } });
+    if (u.includes('img.example-photos.org')) return new Response(jpeg, { headers: { 'content-type': 'image/jpeg', 'content-length': String(jpeg.length) } });
+    return new Response('no', { status: 404 });
+  };
+  process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS = '1'; // the stub host does not resolve
+  try {
+    const proj = store.createProject('photos');
+    const r = await photos.fill('<body><img data-dh-photo="sourdough loaves" alt="Loaves"><img data-dh-photo="sourdough loaves" alt="Same"></body>', proj);
+    ok('a photo slot is filled from the project attachments', r.filled.length === 2 && /src="\/api\/projects\/[\w]+\/attachments\/at_[0-9a-f]+"/.test(r.html), r);
+    ok('the same subject is downloaded once', (proj.attachments || []).length === 1);
+    ok('the attachment records where the photo came from', proj.attachments[0].photo.licence === 'CC BY 4.0' && proj.attachments[0].photo.creator === 'Ana');
+    ok('the slot carries its credit', /data-dh-credit="“Loaves” by Ana, CC BY 4.0"/.test(r.html));
+    ok('photo searches only reach the two archives and the image host', asked.every((h) => ['api.openverse.org', 'commons.wikimedia.org', 'img.example-photos.org'].includes(h)), asked);
+    process.env.DRAFTHOUSE_PHOTOS = '0';
+    const off = await photos.fill('<body><img data-dh-photo="rye" alt="x"></body>', proj);
+    ok('photo search can be switched off', off.filled.length === 0 && asked.filter((h) => h === 'api.openverse.org').length === 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS;
+    delete process.env.DRAFTHOUSE_PHOTOS;
+  }
+}
+
+// Directions: a brief that names no look used to get none (or the first
+// keyword hit), so builds converged; now three are dealt away from recent ones.
+{
+  let n = 0;
+  const rand = () => ((n++ * 0.37) % 1);
+  const recent = ['soft-product', 'alpine-minimal', 'dark-console'];
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) for (const d of directions.deal('a landing page for a night bakery', recent, rand)) seen.add(d.id);
+  ok('dealt directions avoid the three most recent', ![...seen].some((id) => recent.includes(id)), [...seen]);
+  ok('three are dealt when the brief names no look', directions.deal('a landing page for a night bakery', [], rand).length === 3);
+  ok('a keyword match is dealt alone', directions.deal('a developer infrastructure dashboard, dark terminal look').length === 1);
+}
+
+// DESIGN.md (the brand-rules file Impeccable and others keep in a repo) feeds repo imports.
+{
+  const dsimport = require('../lib/dsimport');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-dsmd-'));
+  fs.writeFileSync(path.join(repo, 'DESIGN.md'), '# Design\n\n- **Primary**: #1f5eff\n- Ink: `#121417`\n\n## Rules\n- Sharp corners on every surface; radius is 2px at most.\n- One accent per screen, used only for the primary action.\n');
+  const scan = dsimport.scanRepo(repo);
+  ok('DESIGN.md colours join the token candidates', scan.cands.some((c) => c.name === '--primary' && c.value === '#1f5eff'));
+  ok('DESIGN.md bullet rules are read', scan.design && scan.design.rules.length === 2, scan.design);
+  fs.rmSync(repo, { recursive: true, force: true });
 }
 
 // site-tokens: a public page could redirect the headless browser to this

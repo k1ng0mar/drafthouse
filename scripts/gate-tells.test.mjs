@@ -149,6 +149,37 @@ const CASES = [
     html: page('<p>97% of growers saw better yields in one season.</p>'),
     brief: 'landing page for a weather service for fruit growers, just build it',
   },
+  // After Impeccable's slop catalogue.
+  {
+    tell: 'gradient-filled text',
+    rule: 'tell-gradient-text',
+    html: page('<h2 class="g">Frost alerts</h2>', '.g { background: linear-gradient(90deg, #f43f5e, #6366f1); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }'),
+  },
+  {
+    tell: 'decorative grid background',
+    rule: 'tell-pattern-bg',
+    html: page('<section class="grid"><h2>Method</h2></section>', '.grid { background-image: linear-gradient(#eee 1px, transparent 1px), linear-gradient(90deg, #eee 1px, transparent 1px); background-size: 32px 32px; }'),
+  },
+  {
+    tell: 'stripe background',
+    rule: 'tell-pattern-bg',
+    html: page('<section class="s"><h2>Method</h2></section>', '.s { background: repeating-linear-gradient(45deg, #f4f4f4 0 4px, #fff 4px 12px); }'),
+  },
+  {
+    tell: 'auto-scrolling marquee',
+    rule: 'tell-marquee',
+    html: page('<div class="marquee"><div class="track">Orchard A · Orchard B · Orchard C</div></div>', '.track { animation: slide 30s linear infinite; } @keyframes slide { to { transform: translateX(-50%); } }'),
+  },
+  {
+    tell: 'hard offset shadow',
+    rule: 'tell-hard-shadow',
+    html: page('<div class="box">Block 4</div>', '.box { border: 2px solid #111; box-shadow: 6px 6px 0 #111; }'),
+  },
+  {
+    tell: 'blinking cursor on static copy',
+    rule: 'tell-blink-cursor',
+    html: page('<h2>Frost risk<span class="cursor">|</span></h2>', '.cursor { animation: blink 1s step-end infinite; } @keyframes blink { 50% { opacity: 0; } }'),
+  },
 ];
 
 // A page with none of the tells must produce no tell findings at all.

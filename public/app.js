@@ -396,7 +396,7 @@ async function runGenStream(path, body, note) {
         } else {
           addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}.${criticLine(evt.critic)} Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
         }
-        reportActivity(evt.gate, evt.critic);
+        reportActivity(evt.gate, evt.critic, evt.artboardId);
         state.shownVersion = null;
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
       } else if (evt.type === 'error') {
@@ -442,19 +442,63 @@ function addActivity(label, lines, cls) {
   sum.textContent = label;
   d.appendChild(sum);
   const ul = document.createElement('ul');
-  for (const l of lines.slice(0, 12)) { const li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }
+  for (const l of lines.slice(0, 12)) {
+    const li = document.createElement('li');
+    // A line may carry an action: { text, action: { label, title, run(button, li) } }.
+    if (l && typeof l === 'object') {
+      li.append(document.createTextNode(l.text + ' '));
+      if (l.action) {
+        const b = document.createElement('button');
+        b.className = 'finding-action';
+        b.type = 'button';
+        b.textContent = l.action.label;
+        b.title = l.action.title || '';
+        b.onclick = () => l.action.run(b, li);
+        li.appendChild(b);
+      }
+    } else li.textContent = l;
+    ul.appendChild(li);
+  }
   d.appendChild(ul);
   $('chat-log').appendChild(d);
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
 }
-function reportActivity(gate, critic) {
+function reportActivity(gate, critic, artboardId) {
   if (gate && gate.findings) {
     const p0 = gate.findings.filter((f) => f.severity === 'P0').length;
     const label = gate.findings.length ? `Checks · ${p0 ? p0 + ' must-fix, ' : ''}${gate.findings.length - p0} note${gate.findings.length - p0 === 1 ? '' : 's'}${gate.rounds > 1 ? ' · fixed in ' + (gate.rounds - 1) + ' round' + (gate.rounds > 2 ? 's' : '') : ''}` : 'Checks · clean';
-    addActivity(label, gate.findings.length ? gate.findings.map((f) => `${f.severity} ${f.rule}: ${f.message}`) : ['Contrast, overflow, clipping, placeholder copy and template tells all passed.'], p0 ? 'fail' : '');
+    const pid = state.project && state.project.id;
+    const lines = gate.findings.map((f) => {
+      const text = `${f.severity} ${f.rule}: ${f.message}`;
+      if (!f.ignorable || !pid) return text;
+      return { text, action: { label: 'Deliberate', title: 'This is on purpose: stop checking for it in this design', run: (b, li) => markDeliberate(pid, artboardId, f.rule, b, li) } };
+    });
+    addActivity(label, gate.findings.length ? lines : ['Contrast, overflow, clipping, placeholder copy and template tells all passed.'], p0 ? 'fail' : '');
+    if (gate.ignored && gate.ignored.length) addActivity(`Skipped as deliberate · ${gate.ignored.length}`, gate.ignored.map((r) => `${r} (marked deliberate in this design)`), '');
   }
   if (critic && critic.verdict && critic.verdict !== 'skip') {
     addActivity(`Review · ${critic.verdict === 'ship' ? 'ready' : critic.applied ? 'polished once' : 'flagged'}`, [critic.summary, ...(critic.issues || []).map((i) => `${i.severity} ${i.issue}${i.fix ? ' → ' + i.fix : ''}`)].filter(Boolean));
+  }
+}
+
+/** Mark one gate rule as deliberate for this design, then show the updated page and status. */
+async function markDeliberate(pid, artboardId, rule, button, li) {
+  button.disabled = true;
+  flushSaves();
+  try {
+    const r = await api(`/api/projects/${pid}/ignore`, { rule, artboardId: artboardId || state.activeArtboard });
+    li.classList.add('ignored');
+    button.textContent = 'Skipped';
+    if (!state.project || state.project.id !== pid) return;
+    const proj = await api('/api/projects/' + pid);
+    state.project = proj;
+    if (r.artboardId === (proj.activeArtboard || state.activeArtboard)) {
+      renderArtifact(proj.artifact && proj.artifact.html, true);
+      setGateStatus(r.gate);
+    }
+  } catch (e) {
+    button.disabled = false;
+    addMsg('error', e.message);
   }
 }
 
@@ -656,7 +700,7 @@ async function refine(payload, userText) {
         if (!$('sliders').classList.contains('hidden')) setTimeout(loadKnobs, 0);
         note.remove();
         addMsg('assistant', `Updated to v${evt.version}.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
-        reportActivity(evt.gate, evt.critic);
+        reportActivity(evt.gate, evt.critic, evt.artboardId);
         state.shownVersion = null;
         // The refined result is its own artifact — the old A/B set no longer applies.
         state.variantHtml = {};

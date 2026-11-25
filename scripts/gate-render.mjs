@@ -8,13 +8,252 @@
  */
 import fs from 'node:fs';
 import { findPlaywright, findChrome as findChromePath, launchArgs, lockDown } from './pw.mjs';
+import { decodePng, pixels } from './png.mjs';
 
 const file = process.argv[2];
 // A social asset is meant to carry very little copy; everything else needs a page's worth.
 const type = process.argv[3] || '';
 const MIN_WORDS = type === 'social' ? 3 : 25;
+// 'geometry' renders only for overflow and clipping (the stress pass).
+const MODE = process.argv[4] === 'geometry' ? 'geometry' : 'full';
 if (!file) { console.log(JSON.stringify({ ok: false, why: 'no file argument', findings: [] })); process.exit(0); }
 
+
+
+/**
+ * Checks after Impeccable's rendered rules: text covered by another layer,
+ * text sitting on a picture, images buried under overlays, content that never
+ * appears, broken images, and reading-quality measures. Runs in the page.
+ */
+async function collectExtra() {
+  const out = { covered: [], overImage: [], imageHidden: [], hidden: [], broken: 0, hierarchy: null,
+    tightLines: 0, capsBody: 0, wideTrack: 0, crushedHead: 0, longLines: 0, cramped: [], headingGaps: 0, nested: { count: 0, depth: 0 } };
+  const vh = window.innerHeight;
+  const vw = document.documentElement.clientWidth;
+  const parse = (s) => { const m = String(s).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  const opaque = (el, min = 0.6) => { const c = parse(getComputedStyle(el).backgroundColor); return Boolean(c && c[3] >= min); };
+  const isMedia = (el) => /^(img|svg|video|canvas|picture)$/i.test(el.tagName);
+  const bgImage = (el) => /url\(/.test(getComputedStyle(el).backgroundImage);
+  const words = (el) => (el.textContent || '').trim().replace(/\s+/g, ' ');
+  const sel = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => '.' + c).join('');
+  const shown = (el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width >= 4 && r.height >= 4; };
+  const pinned = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
+  const floating = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'absolute' || p === 'fixed') return true; } return false; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const texts = [];
+  const seen = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode() && texts.length < 500) {
+    const el = walker.currentNode.parentElement;
+    if (!el || seen.has(el) || !walker.currentNode.textContent.trim() || el instanceof SVGElement) continue;
+    if (/^(script|style|noscript|template)$/i.test(el.tagName)) continue;
+    seen.add(el);
+    texts.push(el);
+  }
+
+  // Walk the page one screen at a time, so every text is checked where it sits.
+  const docH = document.documentElement.scrollHeight;
+  const done = new Set();
+  let probeId = 0;
+  for (let y = 0; y < Math.min(docH, vh * 14); y += Math.max(200, vh - 120)) {
+    window.scrollTo(0, y);
+    await sleep(30);
+    for (const el of texts) {
+      if (done.has(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > vh || !shown(el)) continue;
+      done.add(el);
+      const cs = getComputedStyle(el);
+      if (Number(cs.opacity) < 0.05 || el.closest('[data-dh-ignore~="render-covered"]')) continue;
+      const cx = r.left + Math.min(r.width / 2, 40);
+      const cy = r.top + Math.min(r.height / 2, 14);
+      const stack = document.elementsFromPoint(cx, cy);
+      const top = stack[0];
+      if (!top) continue;
+      if (top !== el && !el.contains(top) && !top.contains(el)) {
+        // Something unrelated is on top. It covers the text only if it paints.
+        let covering = false;
+        for (let n = top; n && !n.contains(el); n = n.parentElement) {
+          if (pinned(n)) { covering = false; break; }
+          if (opaque(n) || isMedia(n)) covering = true;
+        }
+        if (covering && out.covered.length < 8) out.covered.push({ text: words(el).slice(0, 60), by: sel(top) });
+        continue;
+      }
+      if (opaque(el)) continue;
+      // Is the first thing painted under this text a picture rather than a fill?
+      const below = stack.slice(stack.indexOf(el) + 1);
+      let onImage = false;
+      for (const n of below) {
+        if (isMedia(n) || bgImage(n)) { onImage = true; break; }
+        if (opaque(n)) break;
+      }
+      if (onImage && out.overImage.length < 8) {
+        el.setAttribute('data-dh-probe', String(probeId));
+        out.overImage.push({ id: probeId++, text: words(el).slice(0, 60), sel: sel(el), fg: cs.color, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400 });
+      }
+    }
+  }
+
+  // Images under near-opaque overlays.
+  for (const img of [...document.querySelectorAll('img, video')].slice(0, 24)) {
+    const r0 = img.getBoundingClientRect();
+    if (r0.width < 120 || r0.height < 120 || !shown(img)) continue;
+    img.scrollIntoView({ block: 'center' });
+    const r = img.getBoundingClientRect();
+    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    for (const n of stack) {
+      if (n === img) break;
+      if (img.contains(n) || pinned(n)) continue;
+      const nr = n.getBoundingClientRect();
+      const overlap = Math.max(0, Math.min(nr.right, r.right) - Math.max(nr.left, r.left)) * Math.max(0, Math.min(nr.bottom, r.bottom) - Math.max(nr.top, r.top));
+      if (opaque(n, 0.85) && overlap >= 0.8 * r.width * r.height) { out.imageHidden.push(sel(img)); break; }
+    }
+  }
+
+  // Content that never appears: after scrolling the whole page (so scroll
+  // reveals had their chance), text that is still fully transparent.
+  window.scrollTo(0, docH);
+  await sleep(350);
+  window.scrollTo(0, 0);
+  await sleep(120);
+  for (const el of texts) {
+    const t = words(el);
+    if (t.length < 20) continue;
+    if (el.closest('[hidden],[aria-hidden="true"],details:not([open]),dialog:not([open])')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    let op = 1;
+    let gone = false;
+    for (let n = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') { gone = true; break; }
+      op *= Number(cs.opacity);
+    }
+    if (!gone && op < 0.05 && !floating(el)) out.hidden.push(t.slice(0, 50));
+  }
+
+  // Images that failed to load from inside the document (remote ones are
+  // offline here, so only inline and relative sources are judged).
+  for (const img of document.querySelectorAll('img')) {
+    const src = img.getAttribute('src') || '';
+    if (!src || /^https?:/i.test(src)) continue;
+    if (img.complete && img.naturalWidth === 0) out.broken++;
+  }
+
+  // Reading measures.
+  const reading = [...document.querySelectorAll('p, li')].filter((el) => shown(el) && words(el).length >= 40);
+  const sizes = reading.map((el) => parseFloat(getComputedStyle(el).fontSize)).sort((a, b) => a - b);
+  const bodySize = sizes.length ? sizes[Math.floor(sizes.length / 2)] : null;
+  const firstOf = (q) => [...document.querySelectorAll(q)].find(shown);
+  const h1 = firstOf('h1');
+  const h2 = firstOf('h2');
+  out.hierarchy = bodySize ? { body: bodySize, h1: h1 ? parseFloat(getComputedStyle(h1).fontSize) : null, h2: h2 ? parseFloat(getComputedStyle(h2).fontSize) : null } : null;
+  for (const el of reading) {
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize);
+    const len = words(el).length;
+    const lh = cs.lineHeight === 'normal' ? 1.2 : parseFloat(cs.lineHeight) / fs;
+    if (len >= 120 && lh < 1.3) out.tightLines++;
+    if (len >= 80 && cs.textTransform === 'uppercase') out.capsBody++;
+    const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs;
+    if (len >= 80 && ls > 0.05) out.wideTrack++;
+    if (len >= 200 && el.getBoundingClientRect().width / fs > 42) out.longLines++;
+  }
+  for (const h of document.querySelectorAll('h1, h2, h3')) {
+    if (!shown(h)) continue;
+    const cs = getComputedStyle(h);
+    const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / parseFloat(cs.fontSize);
+    if (ls < -0.05) out.crushedHead++;
+  }
+  // Controls whose label touches their edge.
+  for (const b of document.querySelectorAll('button, a, [role=button], input[type=submit]')) {
+    if (!shown(b) || !words(b) && b.tagName !== 'INPUT') continue;
+    const cs = getComputedStyle(b);
+    const framed = opaque(b, 0.5) || (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none');
+    if (!framed) continue;
+    const fs = parseFloat(cs.fontSize);
+    const h = b.getBoundingClientRect().height;
+    if (parseFloat(cs.paddingLeft) < 8 || parseFloat(cs.paddingRight) < 8 || (parseFloat(cs.paddingTop) < 4 && h < fs * 1.9)) {
+      if (out.cramped.length < 6) out.cramped.push(words(b).slice(0, 30) || sel(b));
+    }
+  }
+  // Headings that sit nearer the block above than their own content.
+  for (const h of document.querySelectorAll('h2, h3')) {
+    const prev = h.previousElementSibling;
+    const next = h.nextElementSibling;
+    if (!prev || !next || !shown(h) || !shown(prev) || !shown(next)) continue;
+    const r = h.getBoundingClientRect();
+    const above = r.top - prev.getBoundingClientRect().bottom;
+    const below = next.getBoundingClientRect().top - r.bottom;
+    if (above >= 0 && below >= 8 && above + 2 < below) out.headingGaps++;
+  }
+  // Cards inside cards: framed boxes (radius, padding, and a border, shadow
+  // or fill of their own) nested in other framed boxes.
+  const fillOf = (el) => { for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > 0.5) return c.slice(0, 3).join(','); } return '255,255,255'; };
+  const boxed = (el) => {
+    if (/^(button|input|select|textarea|img|a|label|svg|video|canvas|picture|span|strong|em)$/i.test(el.tagName)) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 60 || r.width > vw * 0.9) return false;
+    const cs = getComputedStyle(el);
+    if (parseFloat(cs.borderTopLeftRadius) < 4) return false;
+    if (parseFloat(cs.paddingTop) < 8 && parseFloat(cs.paddingLeft) < 8) return false;
+    const bc = parse(cs.borderTopColor);
+    const border = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && bc && bc[3] > 0.1;
+    const shadow = cs.boxShadow && cs.boxShadow !== 'none';
+    const fill = opaque(el, 0.5) && el.parentElement && fillOf(el) !== fillOf(el.parentElement);
+    return Boolean(border || shadow || fill);
+  };
+  const boxes = new Set([...document.body.querySelectorAll('*')].slice(0, 4000).filter((el) => shown(el) && boxed(el)));
+  for (const el of boxes) {
+    let depth = 1;
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) if (boxes.has(n)) depth++;
+    if (depth >= 2) out.nested.count++;
+    out.nested.depth = Math.max(out.nested.depth, depth);
+  }
+  window.scrollTo(0, 0);
+  return out;
+}
+
+/** Contrast of the text against the pixels behind it (text made transparent for the shot). */
+function lumOf([r, g, b]) {
+  const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function ratioOf(a, b) {
+  const x = lumOf(a), y = lumOf(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+async function measureOverImage(page, candidates) {
+  const out = [];
+  for (const c of (candidates || []).slice(0, 6)) {
+    const handle = await page.$(`[data-dh-probe="${c.id}"]`);
+    if (!handle) continue;
+    try {
+      await handle.evaluate((el) => {
+        el.dataset.dhPrevStyle = el.getAttribute('style') || '';
+        for (const p of ['color', '-webkit-text-fill-color']) el.style.setProperty(p, 'transparent', 'important');
+        el.style.setProperty('text-shadow', 'none', 'important');
+      });
+      const shot = await handle.screenshot({ type: 'png', timeout: 5000 });
+      await handle.evaluate((el) => { el.setAttribute('style', el.dataset.dhPrevStyle); delete el.dataset.dhPrevStyle; });
+      const px = pixels(decodePng(shot), 2);
+      const m = String(c.fg).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+      if (!px.length || !m) continue;
+      const fg = [+m[1], +m[2], +m[3]];
+      px.sort((a, b) => lumOf(a) - lumOf(b));
+      // Text must read across most of what is behind it, not just on average.
+      const dark = px[Math.floor(px.length * 0.2)];
+      const light = px[Math.floor(px.length * 0.8)];
+      const worst = Math.min(ratioOf(fg, dark), ratioOf(fg, light));
+      const large = c.size >= 24 || (c.size >= 18.66 && c.weight >= 600);
+      const need = large ? 3 : 4.5;
+      if (worst < need) out.push({ ...c, ratio: +worst.toFixed(2), need });
+    } catch { /* element moved or detached; skip it */ }
+  }
+  return out;
+}
 
 const findings = [];
 const add = (severity, rule, message) => findings.push({ severity, rule, message });
@@ -33,6 +272,8 @@ try {
   // every width at whichever size was set last.
   const probe = async (width) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e && e.message || e).split('\n')[0].slice(0, 140)));
     await lockDown(page);
     await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
     await page.waitForTimeout(400); // fonts and layout settle
@@ -145,6 +386,12 @@ try {
     const fallback = bodyBg && (bodyBg.length < 4 || bodyBg[3] > 0) ? bodyBg : [255, 255, 255];
     return { ...out, panels, words: (document.body.innerText || '').trim().split(/\s+/).filter(Boolean).length, ground: toHex(dominant || fallback) };
   });
+    if (MODE === 'full') {
+      r.extra = await page.evaluate(collectExtra);
+      r.errors = errors;
+      // Text over a picture: measure the pixels actually behind it.
+      r.overImage = width === 1280 ? await measureOverImage(page, r.extra.overImage) : [];
+    }
     await page.close();
     return r;
   };
@@ -163,7 +410,11 @@ try {
     const at = width === 1280 ? '' : ` (at ${width}px)`;
     if (r.words != null && r.words < MIN_WORDS) { emptyAt.push([width, r.words]); return; }
     if (r.overflowX) add('P0', 'render-overflow-x', `Page scrolls sideways${at}. Something is wider than the viewport.`);
-    for (const c of (kinds.contrast ? r.lowContrast : []).slice(0, width === 1280 ? 6 : 3)) {
+    // Text on a picture is measured against its pixels (render-image-contrast);
+    // the colour walk only sees the page fill behind the picture.
+    const onPicture = new Set(((r.extra && r.extra.overImage) || []).map((c) => c.text));
+    const flat = (kinds.contrast ? r.lowContrast : []).filter((c) => !onPicture.has(c.text));
+    for (const c of flat.slice(0, width === 1280 ? 6 : 3)) {
       const fix = c.fg && c.bg ? ` Colour pair: text ${c.fg} on ${c.bg}.` : '';
       const where = c.sel ? ` Element: ${c.sel}.` : '';
       add(c.ratio < c.need - 1 ? 'P0' : 'P1', 'render-contrast',
@@ -178,6 +429,40 @@ try {
     }
     if (r.tiny.length > 2) {
       add('P1', 'render-tiny', `${r.tiny.length} text runs under 11px${at} (smallest: “${r.tiny[0].text}” at ${r.tiny[0].size}px). 12px is the floor.`);
+    }
+
+    // Checks after Impeccable's rendered rules (full mode only).
+    const x = r.extra;
+    if (x) {
+      for (const c of x.covered.slice(0, width === 1280 ? 3 : 2)) {
+        add('P1', 'render-covered', `Text covered by another element${at}: “${c.text}” sits under ${c.by}. Move the layer or give the text room.`);
+      }
+      if (x.hidden.length) {
+        add(x.hidden.length >= 2 ? 'P1' : 'P2', 'render-hidden-content', `${x.hidden.length} block(s) of text still invisible after scrolling the page${at} (first: “${x.hidden[0]}”). Content must be visible by default; an entrance animation that fails leaves it hidden.`);
+      }
+      if (width === 1280) {
+        if (x.broken) add('P1', 'broken-image', `${x.broken} image(s) failed to load. Fix the source or remove the image.`);
+        for (const s of x.imageHidden.slice(0, 2)) add('P2', 'render-image-hidden', `An image (${s}) is almost entirely covered by an opaque layer. Lighten the overlay or drop the image.`);
+        const hi = x.hierarchy;
+        if (hi && hi.h1 && hi.h1 / hi.body < 1.6) add('P2', 'type-flat-hierarchy', `The main heading (${hi.h1}px) is barely larger than body text (${hi.body}px). Give headings a clear step up in size or weight.`);
+        else if (hi && hi.h2 && hi.h2 / hi.body < 1.15) add('P2', 'type-flat-hierarchy', `Section headings (${hi.h2}px) are close to body size (${hi.body}px). Make the step obvious.`);
+        if (x.tightLines >= 2) add('P2', 'type-line-height', `${x.tightLines} paragraphs with line height under 1.3. Body text reads best around 1.5.`);
+        if (x.capsBody) add('P2', 'type-all-caps', `${x.capsBody} long passage(s) set in capitals. Keep uppercase for short labels.`);
+        if (x.wideTrack) add('P2', 'type-tracking', `${x.wideTrack} paragraph(s) with wide letter spacing. Keep body text at the font's own spacing.`);
+        if (x.crushedHead) add('P2', 'type-tracking', `${x.crushedHead} heading(s) with letter spacing tighter than -0.05em. Letters start to touch; loosen it.`);
+        if (x.longLines) add('P2', 'render-line-length', `${x.longLines} paragraph(s) wider than about 85 characters a line. Cap text columns near 65–75 characters (max-width: 65ch).`);
+        if (x.cramped.length) add('P2', 'render-cramped', `${x.cramped.length} button(s) or framed link(s) with their label against the edge (“${x.cramped[0]}”). Give controls at least 8px of side padding.`);
+        if (x.headingGaps >= 2) add('P2', 'render-heading-spacing', `${x.headingGaps} heading(s) sit closer to the block above than to their own content. More space above a heading than below it.`);
+        if (x.nested.depth >= 3) add('P1', 'tell-nested-cards', `Cards nested ${x.nested.depth} deep. Flatten: use spacing, type and rules instead of boxes inside boxes.`);
+        else if (x.nested.count) add('P2', 'tell-nested-cards', `${x.nested.count} framed box(es) inside other framed boxes. One container level is usually enough.`);
+      }
+    }
+    for (const c of (r.overImage || [])) {
+      add(c.ratio < c.need - 1 ? 'P0' : 'P1', 'render-image-contrast',
+        `Text over an image reads at ${c.ratio}:1 across part of its area (needs ${c.need}): “${c.text}”. Element: ${c.sel}. Put a solid panel or a scrim behind it, or move it off the picture.`);
+    }
+    if (width === 1280 && r.errors && r.errors.length) {
+      add('P1', 'render-js-error', `The page threw ${r.errors.length} script error(s) on load (${r.errors[0]}). Broken scripts can hide content or controls.`);
     }
     const lefts = (r.lefts || []).slice().sort((a, b) => a - b);
     if (lefts.length >= 8) {

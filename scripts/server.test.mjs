@@ -25,8 +25,12 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer().l
 // A fake OpenAI-compatible endpoint: streams a tiny page slowly, so a
 // generation stays in flight long enough to test the lock.
 let release = null;
-const model = http.createServer((req, res) => {
+const prompts = [];
+const model = http.createServer(async (req, res) => {
   if (req.url.endsWith('/models')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"data":[{"id":"m"}]}'); }
+  let body = '';
+  for await (const c of req) body += c;
+  prompts.push(body);
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   const doc = '<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Fake page</title></head><body><p>' + 'word '.repeat(40) + '</p></body></html>';
   const finish = () => { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: doc }, finish_reason: 'stop' }] })}\n\n`); res.end('data: [DONE]\n\n'); };
@@ -78,7 +82,7 @@ try {
   ok('the studio page refuses to be framed', /DENY/.test((await raw('GET', '/')).headers['x-frame-options'] || ''));
 
   // Lock: start a generation that the fake model holds open, then try two more.
-  const first = fetch(B + '/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: pid, brief: 'first brief, just build it' }) });
+  const first = fetch(B + '/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: pid, brief: 'first brief, just build it', designSystemId: 'default' }) });
   for (let i = 0; i < 40 && !release; i++) await new Promise((r) => setTimeout(r, 100));
   // While it runs, the user renames the project and adds a screen.
   await raw('POST', `/api/projects/${pid}`, { body: { name: 'Renamed during generation' } });
@@ -96,6 +100,11 @@ try {
   ok('the held generation completed and saved a version', (after.versions || []).length === 1, after.versions);
   ok('a rename made during a generation survives it', after.name === 'Renamed during generation', after.name);
   ok('a screen added during a generation survives it', after.artboards.some((a) => a.id === addedDuring));
+  // The picker's "default" system is not a choice: with no look named, three
+  // directions are dealt, one is picked, and the generation follows it.
+  ok('a direction is picked from three dealt ones', prompts.some((b) => b.includes('You choose a visual direction')));
+  ok('the generation is given that one direction', prompts.some((b) => b.includes('ACTIVE VISUAL DIRECTION')));
+  ok('the direction used is recorded on the project', Boolean(after.direction), after.direction);
   ok('the generation landed on its own screen', after.artboards.find((a) => a.id !== addedDuring && a.html && /Fake page/.test(a.html)) !== undefined);
 
   // The generation's design is on the first screen; the user is on the added one.
@@ -163,6 +172,14 @@ try {
   ok('project and export routes answer without a server error', Object.values(statuses).every((st) => st < 500), statuses);
   const ab = await raw('POST', `/api/projects/${pid}/artboards`, { body: { name: 'Second' } });
   ok('a screen can be added', ab.status === 200, ab.body.slice(0, 200));
+
+  // "Deliberate": a taste finding is marked on purpose and leaves the report.
+  const dpid = json(await raw('POST', '/api/projects', { body: { name: 'deliberate' } })).id;
+  await raw('POST', `/api/projects/${dpid}`, { body: { artifact: { html: '<!DOCTYPE html><html><body><div style="box-shadow:6px 6px 0 #000">x</div></body></html>' } } });
+  ok('a check that guards access cannot be skipped', (await raw('POST', `/api/projects/${dpid}/ignore`, { body: { rule: 'render-contrast' } })).status === 400);
+  const marked = await raw('POST', `/api/projects/${dpid}/ignore`, { body: { rule: 'tell-hard-shadow' } });
+  const dsaved = json(await raw("GET", `/api/projects/${dpid}`));
+  ok('a taste check can be marked deliberate', marked.status === 200 && /<body data-dh-ignore="tell-hard-shadow">/.test(dsaved.artifact.html), marked.body.slice(0, 200));
 } finally {
   child.kill();
   model.close();

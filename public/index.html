@@ -333,6 +333,9 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
     <label class="review-model-row">Self-review model (optional, vision)
       <input id="review-model" placeholder="model id that can see images — enables screenshot review" value="">
     </label>
+    <label class="photos-row"><input type="checkbox" id="photos-on" checked> Find openly licensed photos for designs
+      <span class="dialog-hint">Photo subjects the model names are searched on Wikimedia Commons and Openverse. Each photo is credited on the page.</span>
+    </label>
     <div class="dialog-actions">
       <button id="btn-rerun-setup" class="ghost">Run setup again</button>
       <button id="settings-cancel" class="ghost">Cancel</button>

@@ -6,6 +6,18 @@ The work is done by an agent harness you already run: the studio finds the ones 
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the result. Blocking findings trigger a bounded fix round.
 
+## The gate
+
+The gate runs without a model. Static checks read the HTML and CSS; rendered checks open the page in headless Chromium at 1280, 900 and 390 pixels. Several rules follow [Impeccable's slop catalogue](https://impeccable.style/slop).
+
+- **Must pass:** text contrast (including text laid over a photo or illustration, measured against the pixels behind it), sideways scroll, clipped or covered text, content that stays invisible, empty or broken pages, placeholder copy and images, invented statistics.
+- **Template tells:** eyebrow labels, status dots, pills, side-stripe cards, icon trios, gradient text, decorative grid and stripe backgrounds, cards nested in cards, marquees, sparkles, glow blobs, scroll fade-ins, cream grounds, stock fonts (Inter, Geist). On websites, slides and app screens these block the ship.
+- **Copy:** buzzwords, "Not X. Y." slogans, an em dash in every sentence, links labelled with a raw address (`mailto:…`).
+- **Notes:** flat type hierarchy, tight line height, long lines, justified text, skipped heading levels, cramped buttons, bouncy easing, hard offset shadows.
+- **Stress:** when a page has editable text fields, it is rendered again with longer copy in each (three times the text plus one long unbroken word) to find layouts that break when a client edits them.
+
+A taste rule a design breaks on purpose can be marked **Deliberate** next to the finding in the chat, or by hand with `data-dh-ignore="tell-hard-shadow"` on any element. The rule is then skipped for that design. Contrast, layout, structure and honesty rules cannot be skipped.
+
 ## Quick start
 
 ```bash
@@ -68,7 +80,7 @@ A model that can't read images still gets the file names, and the chat tells you
 Design systems are injected into every generate and refine call as hard constraints. There are four ways to make one:
 
 - **From a website:** headless Chromium opens the URL and measures what it actually paints: the page ground by area, text colours by amount of text, the filled call-to-action, link colour, borders, fonts, type sizes and corner radius. Only public sites can be imported: addresses on this machine or the local network are refused (see `DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS`).
-- **From a repo:** a GitHub URL (including `/tree/<branch>/<folder>` links, branch names with slashes too), any https git URL, or a folder inside your home directory. The studio shallow-clones over https only, with hooks and submodules off, then reads CSS custom properties, SCSS and LESS variables, Tailwind config, design token JSON and theme files. It also lists component names from the source tree. Private repos work if git on this machine has credentials.
+- **From a repo:** a GitHub URL (including `/tree/<branch>/<folder>` links, branch names with slashes too), any https git URL, or a folder inside your home directory. The studio shallow-clones over https only, with hooks and submodules off, then reads CSS custom properties, SCSS and LESS variables, Tailwind config, design token JSON and theme files, and a `DESIGN.md` brand-rules file if there is one (its tokens and bullet rules). It also lists component names from the source tree. Private repos work if git on this machine has credentials.
 - **Describe a brand** and the model writes the tokens.
 - **Paste CSS** and colours, fonts and radius are extracted.
 
@@ -76,13 +88,17 @@ For website and repo imports, a configured model assigns roles (ground, text, ac
 
 Structure, colour and type are separate choices:
 
-- 7 directions (layout posture), for example editorial print, dark console, alpine minimal
+- 7 directions (layout posture), for example editorial print, dark console, alpine minimal. When a brief names no look and no design system is chosen, a keyword match picks one; otherwise three are dealt from those your recent projects did not use and a short model call picks the best fit, so consecutive builds do not converge on one look.
 - 12 colour palettes
 - 6 type pairings from Fontshare (ITF Free Font Licence). Fonts load from the Fontshare API and are never bundled.
 
 `npm run audit:tokens` fails if any direction, palette or saved design system drops below WCAG AA contrast.
 
 The studio's own interface has four themes: Folio, Paper, Noir and Slate.
+
+## Photographs
+
+Where a photo would help, the model marks a slot (`<img data-dh-photo="bicycle repair workshop">`) and the studio searches Wikimedia Commons and Openverse for it. Only public domain, CC0, CC BY and CC BY-SA photos are used, and a result must mention the subject in its title or tags. The photo is stored with the project's attachments (Assets tab) and the page gets a credits line naming each photo, its author and licence. `HANDOFF.md` lists them as stand-ins to replace with the client's own. Turn this off in Settings, or with `DRAFTHOUSE_PHOTOS=0`; without it, the model builds a designed field instead.
 
 ## Output
 
@@ -92,7 +108,7 @@ All formats start from the same document: props applied, slider values baked in,
 - **PDF:** slide decks export one 1920×1080 page per slide. One-pagers print to A4 using their own print rules. Other screens become one tall page that matches the canvas.
 - **PowerPoint:** every screen as slides. Decks split into their frames (`<section data-slide>`). Each slide is the rendered slide with its text removed, used as the background, plus native text boxes where the text was. The deck looks like the design and the words stay editable in PowerPoint, Keynote and Google Slides.
 - **Folder (ZIP):** one HTML file per screen, images as real files under `assets/`, an index that tabs between screens, and `HANDOFF.md`.
-- **Handoff notes:** `HANDOFF.md` with the screen map, every colour token with its measured contrast, the type pairing and licence, editable props, and the last gate report.
+- **Handoff notes:** `HANDOFF.md` with the screen map, every colour token with its measured contrast, the type pairing and licence, editable props, found photos with their credits, and the last gate report.
 
 ## Use it from an agent
 
@@ -133,8 +149,9 @@ Everything has a working default; these environment variables change it.
 | `DH_CHROME_NO_SANDBOX` | (unset) | `1` turns Chrome's sandbox off. Only for containers that require it; it is off automatically when running as root. |
 | `DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS` | (unset) | `1` lets website and repo imports reach intranet addresses. |
 | `DRAFTHOUSE_IMPORT_ROOTS` | (unset) | Extra folders, separated like `PATH`, that local repo imports may read besides your home directory. |
+| `DRAFTHOUSE_PHOTOS` | (unset) | `0` turns photo search off, whatever Settings says. |
 
-Model providers, the chosen harness and the review model are set in the studio (setup and Settings) and stored in `data/config.json`, which is written with mode 600 on every save. The browser only ever sees keys masked (first four and last two characters). A saved key is dropped if its provider's base URL changes, and the studio says so.
+Model providers, the chosen harness, the review model and photo search are set in the studio (setup and Settings) and stored in `data/config.json`, which is written with mode 600 on every save. The browser only ever sees keys masked (first four and last two characters). A saved key is dropped if its provider's base URL changes, and the studio says so.
 
 ## Security model
 
@@ -144,6 +161,7 @@ The studio has no accounts: it trusts whoever can reach `127.0.0.1:<PORT>`. What
 - **Designs:** the canvas, thumbnails and Present run designs in sandboxed iframes, and exported HTML is served with `Content-Security-Policy: sandbox`, so a design's scripts never get the studio's origin. Headless renders allow only inline content and the Fontshare and Google Fonts hosts, plus, for exports and critic screenshots, https images. Those renders run behind a guard proxy that refuses private, loopback and link-local addresses. The gate's rendered checks stay fully offline.
 - **Uploads:** Office files go through a ZIP reader that checks sizes, offsets, overlaps and CRCs, and XML is scanned in linear time, so hostile files fail fast instead of stalling the server. Attachments are served with a sandbox CSP and `nosniff`.
 - **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser sends every request, redirect hops included, through a guard proxy that resolves each host itself and refuses those addresses. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
+- **Photos:** photo subjects the model writes are sent as search terms to `commons.wikimedia.org` and `api.openverse.org`. Downloads are https only, refuse internal addresses at every redirect, must be JPEG, PNG or WebP, and are capped at 8 MB.
 - **Harnesses:** an agent CLI runs in a fresh temporary directory that is deleted afterwards, and is stopped when you close the tab. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever that CLI allows in headless mode. Copilot CLI may write files inside its run folder and is refused shell commands. Choose harnesses you trust.
 
 ## Layout
@@ -170,6 +188,7 @@ lib/profile.js     which gate rule families apply to which artifact type
 lib/designsystem.js  design systems: builtin, generated, CSS import
 lib/dsimport.js    design systems from a live site or a repo
 lib/netguard.js    refuses private and loopback addresses for imports
+lib/photos.js      openly licensed photos for data-dh-photo slots, and their credits
 scripts/netproxy.mjs  guard proxy for headless Chromium: checks every request, redirects included
 lib/attachments.js uploads: storage, prompt parts, inlining
 lib/extract.js     DOCX, PPTX, XLSX and text extraction, image sizes
@@ -192,13 +211,13 @@ Projects, design systems and provider config live in `data/`, which is git-ignor
 ## Tests
 
 ```bash
-npm test                 # unit and HTTP tests, about a minute (needs Chrome for one render case)
+npm test                 # unit, HTTP and rendered-gate tests, about two minutes (needs Chrome)
 npm run test:e2e         # browser suite: starts its own studio on a spare port with seed data
 npm run test:all         # both
 npm run walkthrough      # a real generation with a real model against the studio on 7749
 ```
 
-`npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, gate profiles, props, handoff, and the token contrast audit.
+`npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, the rendered gate against two fixtures in `scripts/fixtures/render/`, gate profiles, props, handoff, and the token contrast audit.
 
 The browser suite copies `scripts/fixtures/e2e-data` into a temporary folder, starts `server.js` on it, and stubs the model stream where a test needs one, so it never touches your projects. It covers the home screen and starting a project from it, uploads, arrange, Tweaks, the props panel, every export format, the interview and the design system dialog, and the layout, theme, focus and contrast checks. To run it against a studio you started yourself, set `DH_BASE`; port 7749 is refused unless `DH_ALLOW_LIVE=1`, because the suite edits and restores its fixtures. Screenshots go to `shots/`, which is git-ignored.
 

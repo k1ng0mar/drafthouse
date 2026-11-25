@@ -1,12 +1,12 @@
 {
   "name": "drafthouse-studio",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Drafthouse Studio: an open design canvas for agent harnesses (Hermes, Pantheon, Claude Code and others), with bring-your-own-key as an alternative",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/formats.test.mjs && node scripts/regressions.test.mjs && node scripts/server.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
+    "test": "node scripts/formats.test.mjs && node scripts/regressions.test.mjs && node scripts/server.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-render.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
     "test:e2e": "node scripts/e2e-ui.mjs",
     "test:all": "npm test && npm run test:e2e",
     "test:formats": "node scripts/formats.test.mjs",
