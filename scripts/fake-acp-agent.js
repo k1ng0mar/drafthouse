@@ -1,0 +1,34 @@
+'use strict';
+/* Tiny ACP agent used by the regression test. Speaks only what the studio needs. */
+
+const fs = require('fs');
+const path = require('path');
+
+let buffer = '';
+let cwd = process.cwd();
+let sessionId = '';
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
+
+process.stdin.on('data', (chunk) => {
+  buffer += String(chunk);
+  let cut;
+  while ((cut = buffer.indexOf('\n')) >= 0) {
+    const line = buffer.slice(0, cut);
+    buffer = buffer.slice(cut + 1);
+    if (!line.trim()) continue;
+    const msg = JSON.parse(line);
+    if (msg.method === 'initialize') {
+      send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentInfo: { name: 'fake', version: '1' }, agentCapabilities: {} } });
+    } else if (msg.method === 'session/new') {
+      cwd = msg.params.cwd;
+      sessionId = 'test-session';
+      send({ jsonrpc: '2.0', id: msg.id, result: { sessionId } });
+    } else if (msg.method === 'session/prompt') {
+      const text = msg.params.prompt[0].text;
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `<p>Hello ${text}</p>` } } } });
+      const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fake ACP page</title></head><body><p>Hello ${text}. This page is long enough to be harvested as an artifact by the studio gate.</p></body></html>`;
+      fs.writeFileSync(path.join(cwd, 'draft.html'), html);
+      send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+    }
+  }
+});

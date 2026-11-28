@@ -103,6 +103,11 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   ok('tint reaches the prompt tokens, as it reaches the gate', tinted.match(/--bg: (#[0-9a-fA-F]{6})/)[1] !== plain.match(/--bg: (#[0-9a-fA-F]{6})/)[1]);
   const roles = prompt.refineMessages([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'v1' }, { role: 'user', content: 'b' }], '<html></html>', { text: 'b' }).map((m) => m.role);
   ok('refine history alternates user/assistant', roles.join() === 'system,user,assistant,user', roles);
+  const craft = prompt.generateMessages('b', null, 'editorial-print', 'website')[1].content;
+  ok('generate prompt carries the art direction craft contract', /Craft contract/.test(craft) && /60-75ch/.test(craft));
+  const wfCraft = prompt.generateMessages('b', null, 'editorial-print', 'wireframe')[1].content;
+  ok('wireframe prompt keeps structure only', !/Craft contract/.test(wfCraft) && /WIREFRAME MODE/.test(wfCraft));
+  ok('locked form answers are a done condition', /done condition/.test(prompt.GENERATE_SYSTEM));
   ok('critic JSON parses when trailing prose has braces', (critic.parseCritic('Verdict: {"verdict":"fix","summary":"a {b}","issues":[]} see {notes}') || {}).verdict === 'fix');
   ok('critic fix round carries the refine system rules', critic.criticFixMessages('<html></html>', { issues: [], summary: '' }, 'b', 's')[0].role === 'system');
 }
@@ -201,6 +206,42 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   const after = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('dh-harness-')).length;
   ok('harness run folders are removed however the run ends', after <= before, { before, after });
   delete adapters.DEFS.__early; delete adapters.DEFS.__slow;
+}
+
+// Every harness the setup screen knows about has a one-shot adapter, so a
+// detected CLI can run a brief instead of only driving the studio over MCP.
+{
+  const { DEFS } = require('../lib/adapters');
+  const ids = ['claude', 'codex', 'opencode', 'hermes', 'copilot', 'gemini', 'cline', 'openclaw', 'kiro-cli', 'grok'];
+  for (const id of ids) {
+    const def = DEFS[id];
+    ok(`${id} has a runnable definition`, Boolean(def && def.name && def.bin && def.versionArgs && (def.buildArgs || def.transport === 'acp')));
+    if (!def) continue;
+    const argv = def.buildArgs ? def.buildArgs('BRIEF') : [];
+    ok(`${id} puts the brief in argv, stdin or ACP`, argv.includes('BRIEF') || def.promptViaStdin || def.transport === 'acp', argv);
+  }
+  ok('Hermes uses ACP instead of a one-shot prompt', DEFS.hermes.transport === 'acp' && !DEFS.hermes.buildArgs);
+  ok('Grok Build uses single turn mode', DEFS.grok.buildArgs('x').includes('-p'));
+  ok('Cline runs without approval prompts', DEFS.cline.buildArgs('x').includes('--yolo'));
+  ok('Kiro runs without a terminal', DEFS['kiro-cli'].buildArgs('x').includes('--no-interactive'));
+  ok('OpenClaw uses headless agent exec', DEFS.openclaw.buildArgs('x').slice(0, 2).join(' ') === 'agent exec');
+}
+
+// ACP turn against a fake agent: initialize, new session, streamed chunk,
+// prompt result, harvested artifact, and a run folder that always goes away.
+{
+  const adapters = require('../lib/adapters');
+  const fake = path.join(process.cwd(), 'scripts', 'fake-acp-agent.js');
+  adapters.DEFS.__acp = { name: 'Fake ACP', bin: process.execPath, acpArgs: [fake], transport: 'acp', versionArgs: [] };
+  let delta = '';
+  let result;
+  try {
+    result = await adapters.runAdapter('__acp', 'BRIEF', { timeoutMs: 15000, onDelta: (t) => { delta += t; } });
+  } catch (e) { result = { stdout: '', files: [], error: e.message }; }
+  ok('ACP streams message chunks', delta.includes('BRIEF'), delta);
+  ok('ACP reply becomes stdout', /Hello BRIEF/.test(result.stdout || ''), result.error || result.stdout);
+  ok('ACP artifact is harvested', (result.files || []).some((f) => f.name === 'draft.html'), (result.files || []).map((f) => f.name));
+  delete adapters.DEFS.__acp;
 }
 
 /* ---------------- store ---------------- */
