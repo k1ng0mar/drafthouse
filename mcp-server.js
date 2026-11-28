@@ -113,7 +113,7 @@ const CANVAS_TOOLS = [
   },
   {
     name: 'drafthouse_screen_write',
-    description: 'Write a finished self-contained HTML document to the active screen, save a version, then run the static gate.',
+    description: 'Write a finished self-contained HTML document to a screen. The studio gates and reviews it before saving a version.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,16 +216,15 @@ async function runTool(name, args = {}) {
     }
     if (name === 'drafthouse_screen_write') {
       if (typeof args.html !== 'string' || !/^\s*(?:<!doctype html>|<html[\s>])/i.test(args.html)) throw new Error('html must be a complete document');
-      const save = await call('/api/projects/' + id, {
-        artifact: { html: args.html },
+      const saved = await call('/api/projects/' + id + '/gated-save', {
+        html: args.html,
         artboardId: args.artboardId || undefined,
         note: args.note || 'Written by harness',
       });
-      if (save.status !== 200) return errText(save);
-      const check = await call('/api/projects/' + id + '/check', { artboardId: args.artboardId || undefined });
-      if (check.status !== 200) return 'Saved, but gate check failed: ' + errText(check);
-      const findings = ((check.json.report || {}).findings || []).length;
-      return `Saved screen on project ${id}. Static gate: ${findings} finding(s).`;
+      if (saved.status !== 200) return errText(saved);
+      const findings = (((saved.json || {}).report || {}).findings || []).length;
+      const version = (saved.json || {}).version;
+      return `Saved screen on project ${id} as v${version}. Gate: ${findings} finding(s).`;
     }
     if (name === 'drafthouse_gate_check') {
       const r = await call('/api/projects/' + id + '/check', { artboardId: args.artboardId || undefined });

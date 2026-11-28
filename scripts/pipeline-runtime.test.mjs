@@ -42,6 +42,13 @@ const fresh = store.loadProject(project.id);
 ok('agent written screen is saved into the project', /Fake ACP page/.test(fresh.artboards[0].html || ''), (fresh.artboards[0].html || '').slice(0, 80));
 ok('workspace files remain for the next turn', fs.existsSync(path.join(workspace.dirFor(project.id), 'screens', ab.id + '.html')));
 
+let saveCalls = 0;
+await pipeline.modelTurn([{ role: 'user', content: 'second turn' }], {
+  adapter: '__pipe', project, persistent: true, timeoutMs: 15000,
+  save: () => { saveCalls++; },
+});
+ok('modelTurn calls the save function it was given', saveCalls === 1, saveCalls);
+
 const short = prompt.refineResumeMessages({ text: 'make the hero louder' }, null, null, 'website');
 ok('resume prompt is short', short.length === 2, short.length);
 ok('resume prompt keeps the current request', /make the hero louder/.test(short[1].content), short[1].content);

@@ -190,6 +190,16 @@ try {
   const marked = await raw('POST', `/api/projects/${dpid}/ignore`, { body: { rule: 'tell-hard-shadow' } });
   const dsaved = json(await raw("GET", `/api/projects/${dpid}`));
   ok('a taste check can be marked deliberate', marked.status === 200 && /<body data-dh-ignore="tell-hard-shadow">/.test(dsaved.artifact.html), marked.body.slice(0, 200));
+
+  // Canvas writes go through the gate loop, not the direct save route.
+  const gpid = json(await raw('POST', '/api/projects', { body: { name: 'gated canvas write' } })).id;
+  const gdoc = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gated write</title></head><body><p>' + 'word '.repeat(40) + '</p></body></html>';
+  const gated = json(await raw('POST', `/api/projects/${gpid}/gated-save`, { body: { html: gdoc, note: 'canvas write' } }));
+  ok('gated save runs the gate loop and returns its report', gated.ok === true && typeof (gated.report || {}).rounds === 'number', gated.report);
+  ok('gated save pushes a version', gated.version === 1, gated.version);
+  const gsaved = json(await raw('GET', `/api/projects/${gpid}`));
+  ok('gated save stores the gated html on the active screen', gsaved.artifact.html === gated.html && (gsaved.versions || []).length === 1, { gated: (gated.html || '').slice(0, 120), saved: (gsaved.artifact || {}).html && gsaved.artifact.html.slice(0, 120) });
+  ok('gated save rejects a document that is not html', (await raw('POST', `/api/projects/${gpid}/gated-save`, { body: { html: 'hello' } })).status === 400);
 } finally {
   child.kill();
   model.close();

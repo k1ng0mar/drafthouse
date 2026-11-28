@@ -42,6 +42,21 @@ const changed = workspace.sync(project);
 ok('sync returns the changed screen id', changed.includes(ab.id), changed);
 ok('sync writes the agent file back into the project', project.artboards[0].html === changedHtml);
 
+const other = store.addArtboard(project, 'Second screen');
+const otherHtml = '<!DOCTYPE html><html lang="en"><head><title>Other</title></head><body><p>only the other screen holds this page and it is long enough to matter</p></body></html>';
+other.html = otherHtml;
+project.activeArtboard = ab.id;
+store.saveProject(project);
+workspace.prepare(project);
+fs.writeFileSync(path.join(dir, 'screens', other.id + '.html'), changedHtml);
+const unchanged = workspace.sync(project);
+ok('sync ignores a changed non-active screen', unchanged.length === 0 && other.html === otherHtml, unchanged);
+project.activeArtboard = other.id;
+workspace.prepare(project);
+fs.writeFileSync(path.join(dir, 'screens', other.id + '.html'), changedHtml);
+const active = workspace.sync(project);
+ok('sync still reads the screen that is active', active.includes(other.id) && other.html === changedHtml, active);
+
 const before = workspace.readSession(project.id, 'hermes');
 ok('a fresh project has no session handle', before === null, before);
 workspace.writeSession(project.id, 'hermes', 'abc123');
