@@ -11,3 +11,6 @@ shots/
 .env.*
 .DS_Store
 *.tmp
+
+# local worktrees
+.worktrees/
