@@ -1,5 +1,5 @@
 'use strict';
-/* Tiny ACP agent used by the regression test. Speaks only what the studio needs. */
+/* Tiny ACP agent used by the regression tests. Records what the client sent. */
 
 const fs = require('fs');
 const path = require('path');
@@ -7,7 +7,9 @@ const path = require('path');
 let buffer = '';
 let cwd = process.cwd();
 let sessionId = '';
+const calls = { load: [], new: [], prompt: [] };
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
+const record = () => { try { fs.writeFileSync(path.join(cwd, 'acp-calls.json'), JSON.stringify(calls, null, 2)); } catch {} };
 
 process.stdin.on('data', (chunk) => {
   buffer += String(chunk);
@@ -20,14 +22,26 @@ process.stdin.on('data', (chunk) => {
     if (msg.method === 'initialize') {
       send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentInfo: { name: 'fake', version: '1' }, agentCapabilities: {} } });
     } else if (msg.method === 'session/new') {
-      cwd = msg.params.cwd;
+      cwd = msg.params.cwd || cwd;
+      calls.new.push(msg.params);
       sessionId = 'test-session';
+      record();
+      send({ jsonrpc: '2.0', id: msg.id, result: { sessionId } });
+    } else if (msg.method === 'session/load') {
+      cwd = msg.params.cwd || cwd;
+      calls.load.push(msg.params);
+      sessionId = String(msg.params.sessionId || 'test-session');
+      record();
       send({ jsonrpc: '2.0', id: msg.id, result: { sessionId } });
     } else if (msg.method === 'session/prompt') {
       const text = msg.params.prompt[0].text;
+      calls.prompt.push(text);
+      record();
       send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `<p>Hello ${text}</p>` } } } });
-      const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fake ACP page</title></head><body><p>Hello ${text}. This page is long enough to be harvested as an artifact by the studio gate.</p></body></html>`;
-      fs.writeFileSync(path.join(cwd, 'draft.html'), html);
+      if (!/Reply with only: ok/.test(text)) {
+        const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fake ACP page</title></head><body><p>Hello ${text}. This page is long enough to be harvested as an artifact by the studio gate.</p></body></html>`;
+        fs.writeFileSync(path.join(cwd, 'draft.html'), html);
+      }
       send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
     }
   }
