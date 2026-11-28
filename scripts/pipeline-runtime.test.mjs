@@ -30,10 +30,13 @@ store.saveProject(project);
 const fake = path.join(process.cwd(), 'scripts', 'fake-acp-agent.js');
 adapters.DEFS.__pipe = { name: 'Pipeline Fake', bin: process.execPath, acpArgs: [fake], transport: 'acp', versionArgs: [] };
 
+let syncedHtml = null;
 const text = await pipeline.modelTurn([{ role: 'user', content: 'make a landing page' }], {
   adapter: '__pipe', project, persistent: true, timeoutMs: 15000,
+  onSyncedHtml: (html) => { syncedHtml = html; },
 });
 ok('harness reply reaches the pipeline', /Hello make a landing page/.test(text), text);
+ok('onSyncedHtml exposes the workspace written screen', typeof syncedHtml === 'string' && /Fake ACP page/.test(syncedHtml), syncedHtml);
 ok('pipeline writes an ACP session handle', workspace.readSession(project.id, '__pipe') === 'test-session', workspace.readSession(project.id, '__pipe'));
 const fresh = store.loadProject(project.id);
 ok('agent written screen is saved into the project', /Fake ACP page/.test(fresh.artboards[0].html || ''), (fresh.artboards[0].html || '').slice(0, 80));
