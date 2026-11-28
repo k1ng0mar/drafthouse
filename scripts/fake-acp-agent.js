@@ -41,6 +41,11 @@ process.stdin.on('data', (chunk) => {
       if (!/Reply with only: ok/.test(text)) {
         const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fake ACP page</title></head><body><p>Hello ${text}. This page is long enough to be harvested as an artifact by the studio gate.</p></body></html>`;
         fs.writeFileSync(path.join(cwd, 'draft.html'), html);
+        try {
+          const index = JSON.parse(fs.readFileSync(path.join(cwd, 'screens', 'index.json'), 'utf8'));
+          const first = Array.isArray(index) && index.find((e) => e && typeof e.file === 'string' && path.basename(e.file) === e.file);
+          if (first) fs.writeFileSync(path.join(cwd, 'screens', first.file), html);
+        } catch {}
       }
       send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
     }

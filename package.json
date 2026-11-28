@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/formats.test.mjs && node scripts/workspace.test.mjs && node scripts/acp.test.mjs && node scripts/adapters-runtime.test.mjs && node scripts/regressions.test.mjs && node scripts/server.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-render.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
+    "test": "node scripts/formats.test.mjs && node scripts/workspace.test.mjs && node scripts/acp.test.mjs && node scripts/adapters-runtime.test.mjs && node scripts/pipeline-runtime.test.mjs && node scripts/regressions.test.mjs && node scripts/server.test.mjs && node scripts/gate-tells.test.mjs && node scripts/gate-render.test.mjs && node scripts/gate-profiles.test.mjs && node scripts/props.test.mjs && node scripts/handoff.test.mjs && node scripts/audit-tokens.js",
     "test:e2e": "node scripts/e2e-ui.mjs",
     "test:all": "npm test && npm run test:e2e",
     "test:formats": "node scripts/formats.test.mjs",
