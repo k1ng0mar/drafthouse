@@ -14,6 +14,8 @@ const https = require('https');
 const { URL } = require('url');
 
 const BASE = process.env.DRAFTHOUSE_URL || 'http://127.0.0.1:7749';
+const MODE = process.env.DRAFTHOUSE_MCP_MODE || 'studio';
+const PROJECT_ID = process.env.DRAFTHOUSE_PROJECT_ID || '';
 /** Generation runs the gate and critic, which can take minutes. */
 const CALL_TIMEOUT_MS = Number(process.env.DRAFTHOUSE_MCP_TIMEOUT_MS) || 15 * 60 * 1000;
 const VERSION = require('./package.json').version;
@@ -52,7 +54,7 @@ function call(path, body) {
   });
 }
 
-const TOOLS = [
+const STUDIO_TOOLS = [
   {
     name: 'drafthouse_generate',
     description: 'Generate a finished design artifact (HTML) from a brief, using the active design system. Returns the HTML and a projectId.',
@@ -102,6 +104,36 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
 ];
+
+const CANVAS_TOOLS = [
+  {
+    name: 'drafthouse_project_get',
+    description: 'Read the current Drafthouse project and its active screen HTML.',
+    inputSchema: { type: 'object', properties: { projectId: { type: 'string' } } },
+  },
+  {
+    name: 'drafthouse_screen_write',
+    description: 'Write a finished self-contained HTML document to the active screen, save a version, then run the static gate.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        html: { type: 'string' },
+        projectId: { type: 'string' },
+        artboardId: { type: 'string' },
+        note: { type: 'string' },
+      },
+      required: ['html'],
+    },
+  },
+  {
+    name: 'drafthouse_gate_check',
+    description: 'Run the studio static gate on a screen. Returns findings; it does not change the design.',
+    inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, artboardId: { type: 'string' } } },
+  },
+  { name: 'drafthouse_skill', description: 'Read the Drafthouse design workflow guide.', inputSchema: { type: 'object', properties: {} } },
+];
+
+const TOOLS = MODE === 'canvas' ? CANVAS_TOOLS : STUDIO_TOOLS;
 
 const SKILL_TEXT = `DRAFTHOUSE STUDIO — DESIGN WORKFLOW
 
@@ -174,6 +206,35 @@ function send(msg) {
 const errText = (r) => 'Error: ' + ((r.json && r.json.error) || r.status);
 
 async function runTool(name, args = {}) {
+  if (MODE === 'canvas') {
+    const id = pid(args.projectId || PROJECT_ID);
+    if (name === 'drafthouse_project_get') {
+      const r = await call('/api/projects/' + id);
+      if (r.status !== 200) return errText(r);
+      const html = (r.json.artifact && r.json.artifact.html) || '';
+      return `Project ${id}. Active screen HTML (${html.length} chars):\n\n${html.slice(0, 4000)}${html.length > 4000 ? '\n…(truncated)' : ''}`;
+    }
+    if (name === 'drafthouse_screen_write') {
+      if (typeof args.html !== 'string' || !/^\s*(?:<!doctype html>|<html[\s>])/i.test(args.html)) throw new Error('html must be a complete document');
+      const save = await call('/api/projects/' + id, {
+        artifact: { html: args.html },
+        artboardId: args.artboardId || undefined,
+        note: args.note || 'Written by harness',
+      });
+      if (save.status !== 200) return errText(save);
+      const check = await call('/api/projects/' + id + '/check', { artboardId: args.artboardId || undefined });
+      if (check.status !== 200) return 'Saved, but gate check failed: ' + errText(check);
+      const findings = ((check.json.report || {}).findings || []).length;
+      return `Saved screen on project ${id}. Static gate: ${findings} finding(s).`;
+    }
+    if (name === 'drafthouse_gate_check') {
+      const r = await call('/api/projects/' + id + '/check', { artboardId: args.artboardId || undefined });
+      if (r.status !== 200) return errText(r);
+      return JSON.stringify(r.json.report || {}, null, 2).slice(0, 12000);
+    }
+    if (name === 'drafthouse_skill') return SKILL_TEXT;
+    return null;
+  }
   if (name === 'drafthouse_generate') {
     if (!args.brief) throw new Error('brief is required');
     const r = await call('/api/harness/generate', args);
