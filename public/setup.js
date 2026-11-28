@@ -173,6 +173,31 @@ function pickHarness(h, a, ep, card) {
     row.append(txt, sel);
     d.appendChild(row);
   }
+  const testRow = document.createElement('div');
+  testRow.className = 'harness-endpoint harness-test';
+  const testBtn = document.createElement('button');
+  testBtn.type = 'button';
+  testBtn.className = 'ghost';
+  testBtn.textContent = 'Test connection';
+  const testOut = document.createElement('span');
+  testOut.textContent = runs ? 'Not tested yet. This sends a tiny real turn through the harness.' : 'Install or log in before testing.';
+  testBtn.disabled = !runs;
+  testBtn.onclick = async () => {
+    testBtn.disabled = true;
+    testOut.textContent = 'Testing…';
+    try {
+      const r = await api('/api/runtime/test', { runtimeId: h.id });
+      testOut.textContent = r.ok
+        ? `✓ ${r.runtimeName} replied in ${r.latencyMs} ms.`
+        : `✗ ${r.detail || r.kind}`;
+    } catch (e) {
+      testOut.textContent = '✗ ' + e.message;
+    } finally {
+      testBtn.disabled = false;
+    }
+  };
+  testRow.append(testBtn, testOut);
+  d.appendChild(testRow);
   const mcp = document.createElement('details');
   mcp.className = 'harness-mcp';
   mcp.innerHTML = '<summary>Or let the harness drive the studio (MCP)</summary><pre></pre><button type="button" class="ghost">Copy</button>';
