@@ -2,7 +2,7 @@
 
 An open-source design canvas for agent harnesses such as Hermes and Pantheon. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder.
 
-The work is done by an agent harness you already run: the studio finds the ones installed on this machine and hands each brief to the one you pick. Harnesses can also drive the studio themselves over MCP or HTTP. Bring your own key is the alternative: any endpoint that speaks the OpenAI chat API.
+The work is done by an agent harness you already run: the studio finds the ones installed on this machine, tests each one with a tiny real turn, then gives the chosen harness its own project workspace and native session. Every screen it writes still goes through the mechanical gate and the design review before you see it. Harnesses can also drive the studio themselves over MCP or HTTP. Bring your own key is the alternative: any endpoint that speaks the OpenAI chat API.
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the draft at the same time. One rewrite then fixes the gate's findings and the review's must-fix items together; a second runs only if a must-fix gate finding still stands. The best version seen is the one you get.
 
@@ -32,7 +32,7 @@ The server listens on `127.0.0.1` only, on purpose: it has no login, and it can 
 
 On first run, setup asks who should do the design work:
 
-- **An agent harness on this machine** (recommended). The studio lists the harnesses it finds (Hermes, Pantheon, Claude Code, Codex, OpenCode, Copilot CLI and others), with what each can do: run briefs, expose a model endpoint, or drive the studio over MCP. Pick one and each brief goes to that CLI with its own login, in a throwaway folder. Fix rounds and the design review are quick model calls rather than agent work. They use the harness's own model endpoint when it has one (the Pantheon gateway), otherwise an endpoint you choose on the same screen: a detected bring-your-own-key endpoint, your current key, or none. With none, those passes are skipped. Each card also has the MCP wiring for the other direction.
+- **An agent harness on this machine** (recommended). The studio scans PATH and config folders, lists every harness it finds, and offers a Test connection button that sends one real "reply ok" turn through that harness. Pick one and each project gets a workspace under `data/projects/<id>/workspace`. Briefs run there, ACP sessions are resumed on follow up turns when the harness supports it, and the studio MCP server is attached to the run in canvas mode so the harness writes screens instead of asking the studio to spawn another model. Fix rounds, design review and all checks stay with the studio. Bring your own key remains available for those quick passes.
 - **Bring your own key.** Presets for OpenRouter, OpenAI, Ollama and LM Studio, one-click connect for endpoints already reachable with a key in your environment, or any base URL plus key. Pick a main model and, optionally, a review model that can see images. Keys stay on the server; OAuth credentials are never read.
 
 After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the nine artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
@@ -123,7 +123,9 @@ mcp_servers:
     args: [/path/to/Drafthouse/mcp-server.js]
 ```
 
-Tools: `drafthouse_generate`, `drafthouse_refine`, `drafthouse_projects`, `drafthouse_export`, and `drafthouse_skill`, which returns a workflow guide for the agent to read first.
+Studio mode tools: `drafthouse_generate`, `drafthouse_refine`, `drafthouse_projects`, `drafthouse_export`, and `drafthouse_skill`.
+
+When Drafthouse injects the server into a harness run it sets `DRAFTHOUSE_MCP_MODE=canvas` and `DRAFTHOUSE_PROJECT_ID=<id>`. Canvas mode exposes only `drafthouse_project_get`, `drafthouse_screen_write`, `drafthouse_gate_check` and `drafthouse_skill`. It deliberately omits generate and refine: the harness is the generator, and those tools would make it call back into another model.
 
 **REST.**
 
@@ -164,7 +166,7 @@ The studio has no accounts: it trusts whoever can reach `127.0.0.1:<PORT>`. What
 - **Uploads:** Office files go through a ZIP reader that checks sizes, offsets, overlaps and CRCs, and XML is scanned in linear time, so hostile files fail fast instead of stalling the server. Attachments are served with a sandbox CSP and `nosniff`.
 - **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser sends every request, redirect hops included, through a guard proxy that resolves each host itself and refuses those addresses. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
 - **Photos:** photo subjects the model writes are sent as search terms to `commons.wikimedia.org` and `api.openverse.org`. Downloads are https only, refuse internal addresses at every redirect, must be JPEG, PNG or WebP, and are capped at 8 MB.
-- **Harnesses:** an agent CLI runs in a fresh temporary directory that is deleted afterwards, and is stopped when you close the tab. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever that CLI allows in headless mode. Copilot CLI may write files inside its run folder and is refused shell commands. Choose harnesses you trust.
+- **Harnesses:** an agent CLI runs inside the project's workspace folder and is stopped when you close the tab. `project.json` and the studio source tree are outside that folder. Session handles are stored in `sessions.json` with mode 600; credentials are never copied there. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever that CLI allows in headless mode. Copilot CLI may write files inside its run folder and is refused shell commands. Choose harnesses you trust.
 
 ## Layout
 
