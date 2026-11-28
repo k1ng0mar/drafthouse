@@ -79,6 +79,8 @@ try {
   ok('a malformed URL escape is a 400, not a crash', (await raw('GET', '/api/projects/%E0%A4%A')).status === 400);
   ok('PATCH on a missing project is a 404, not a 500', (await raw('PATCH', '/api/projects/ffffffffffff', { body: {} })).status === 404);
   ok('an unknown harness is rejected', (await raw('POST', '/api/config', { body: { driver: 'rm' } })).status === 400);
+  ok('runtime test needs a runtimeId', (await raw('POST', '/api/runtime/test', { body: {} })).status === 400);
+  ok('runtime test reports unknown runtimes as not installed', (json(await raw('POST', '/api/runtime/test', { body: { runtimeId: 'not-a-runtime' } })).kind) === 'agent_not_installed');
   ok('the studio page refuses to be framed', /DENY/.test((await raw('GET', '/')).headers['x-frame-options'] || ''));
 
   // Lock: start a generation that the fake model holds open, then try two more.

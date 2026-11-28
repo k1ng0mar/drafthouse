@@ -35,10 +35,12 @@ process.stdin.on('data', (chunk) => {
       send({ jsonrpc: '2.0', id: msg.id, result: { sessionId } });
     } else if (msg.method === 'session/prompt') {
       const text = msg.params.prompt[0].text;
+      const isSmoke = text === 'Reply with only: ok';
       calls.prompt.push(text);
       record();
-      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `<p>Hello ${text}</p>` } } } });
-      if (!/Reply with only: ok/.test(text)) {
+      const reply = isSmoke ? 'ok' : `<p>Hello ${text}</p>`;
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } });
+      if (!isSmoke) {
         const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fake ACP page</title></head><body><p>Hello ${text}. This page is long enough to be harvested as an artifact by the studio gate.</p></body></html>`;
         fs.writeFileSync(path.join(cwd, 'draft.html'), html);
         try {
