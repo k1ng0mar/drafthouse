@@ -71,9 +71,7 @@ async function scanHarnesses() {
   const harnesses = (setup.data.harnesses || []).filter((h) => !JUNK.test(h.id));
   const adapterOf = (id) => setup.adapters.find((a) => a.id === id);
   const endpointOf = (id) => (setup.data.endpoints || []).find((e) => e.id === HARNESS_ENDPOINT[id]);
-  // ACP runtimes first, then other runnable harnesses, then endpoints, then
-  // MCP-only tools. ACP is the default because it keeps a native session and
-  // receives the studio's MCP tools inside the run.
+  // ACP first, then other runnable harnesses.
   const rank = (h) => {
     const a = adapterOf(h.id);
     if (a && a.available && (a.acp || a.transport === 'acp')) return 0;

@@ -21,8 +21,7 @@ adapters.DEFS.__rt = {
   name: 'Runtime Fake', bin: process.execPath, acpArgs: [fake], transport: 'acp', versionArgs: [],
 };
 
-// A fresh run reaches session/new, so it carries the MCP descriptors and
-// returns the agent's session handle without reporting a resume.
+/* A fresh run carries mcpServers. A resume uses session/load. */
 const result = await adapters.runAdapter('__rt', 'BRIEF', { cwd, persistent: true, mcpServers });
 ok('persistent workspace still exists after the run', fs.existsSync(cwd));
 ok('persistent run reports its cwd', result.cwd === cwd, result.cwd);
@@ -30,7 +29,6 @@ ok('session handle is returned', result.sessionId === 'test-session', result.ses
 const seen = JSON.parse(fs.readFileSync(path.join(cwd, 'acp-calls.json'), 'utf8'));
 ok('MCP descriptor reaches session/new', seen.new[0] && JSON.stringify(seen.new[0].mcpServers) === JSON.stringify(mcpServers), seen.new);
 
-// A resume run uses session/load and reports the flag through runAdapter.
 const resumeCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-adp-resume-'));
 const resumed = await adapters.runAdapter('__rt', 'BRIEF', { cwd: resumeCwd, persistent: true, resumeSessionId: 'old-session' });
 ok('resume flag reaches the transport', resumed.resumed === true, resumed);
