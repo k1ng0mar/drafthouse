@@ -93,7 +93,7 @@ Structure, colour and type are separate choices:
 - 15 colour palettes
 - 6 type pairings from Fontshare (ITF Free Font Licence). Fonts load from the Fontshare API and are never bundled.
 
-`npm run audit:tokens` fails if any direction, palette or saved design system drops below WCAG AA contrast.
+`npm run audit:tokens` fails if any checked text pair in a direction, palette or saved design system drops below WCAG AA, or if a focus ring stops being distinct.
 
 The studio's own interface has three themes: Ink (Zodiak, warm paper and vermilion), Obsidian (Ranade, acid lime on graphite) and Midnight (Satoshi, cobalt on slate). Saved picks from the old four themes migrate to the closest new look.
 

@@ -1,7 +1,8 @@
 'use strict';
 /* Token AA audit: every direction and design system must pass WCAG AA on the
- * four pairs the gate checks. Run: node scripts/audit-tokens.js  (exits 1 on fail) */
+ * pairs the gate checks. Run: node scripts/audit-tokens.js  (exits 1 on fail) */
 const gate = require('../lib/gate');
+const oklch = require('../lib/oklch');
 const directions = require('../lib/directions');
 const designsystem = require('../lib/designsystem');
 const store = require('../lib/store');
@@ -36,17 +37,17 @@ for (const p of palettes.list()) {
     surface: t.surface, accentText: t.onPrimary, accent: t.primary,
   });
   // Surfaces that hold text, and the action pair, must stand on their own.
-  for (const [fg, bg] of [['text', 'surfaceRaised'], ['textMuted', 'surfaceRaised'], ['text', 'surfaceSunken'], ['textMuted', 'surfaceSunken'], ['text', 'primarySubtle'], ['textMuted', 'primarySubtle'], ['onPrimary', 'primary'], ['onAccent', 'accent']]) {
+  for (const [fg, bg] of [['text', 'surfaceRaised'], ['textMuted', 'surfaceRaised'], ['text', 'surfaceSunken'], ['textMuted', 'surfaceSunken'], ['text', 'primarySubtle'], ['textMuted', 'primarySubtle'], ['accent', 'background'], ['accent', 'surface'], ['onPrimary', 'primary'], ['onAccent', 'accent']]) {
     const r = gate.contrast(t[fg], t[bg]);
     if (r != null && r < 4.5) { bad++; console.log(`FAIL palette/${p.id} ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${r.toFixed(2)}`); }
   }
-  for (const bg of ['background', 'surface', 'surfaceRaised', 'surfaceSunken']) {
+  for (const bg of ['background', 'surface', 'surfaceRaised', 'surfaceSunken', 'primarySubtle']) {
     const r = gate.contrast(t.focusRing, t[bg]);
     if (r != null && r < 3) { bad++; console.log(`FAIL palette/${p.id} focusRing ${t.focusRing} on ${bg} ${t[bg]} = ${r.toFixed(2)}`); }
   }
   // A ring identical to the control it outlines is not a ring, whatever its contrast.
-  if (String(t.focusRing).toLowerCase() === String(t.primary).toLowerCase()) {
-    bad++; console.log(`FAIL palette/${p.id} focusRing duplicates primary (${t.focusRing})`);
+  if (oklch.deltaE(t.focusRing, t.primary) < 8) {
+    bad++; console.log(`FAIL palette/${p.id} focusRing ${t.focusRing} too close to primary ${t.primary}`);
   }
 }
 console.log(bad ? `${bad} failing pair(s)` : 'All tokens pass AA');
