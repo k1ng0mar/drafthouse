@@ -91,6 +91,7 @@ Structure, colour and type are separate choices:
 
 - 7 directions (layout posture), for example editorial print, dark console, alpine minimal. When a brief names no look and no design system is chosen, a keyword match picks one; otherwise three are dealt from those your recent projects did not use and a short model call picks the best fit, so consecutive builds do not converge on one look.
 - 15 colour palettes
+- 18 built-in design systems in the picker: 15 palette/type pairings plus Ink, Obsidian and Midnight
 - 6 type pairings from Fontshare (ITF Free Font Licence). Fonts load from the Fontshare API and are never bundled.
 
 `npm run audit:tokens` fails if any checked text pair in a direction, palette or saved design system drops below WCAG AA, or if a focus ring stops being distinct.

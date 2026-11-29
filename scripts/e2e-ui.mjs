@@ -160,9 +160,10 @@ const TESTS = [
     name: 'axes-and-license',
     async run(page) {
       await openStudio(page, realDesign);
-      const state = await page.evaluate(() => ({
+      const state = await page.evaluate(async () => ({
         palettes: [...document.querySelectorAll('#pick-palette option')].filter((o) => o.value).length,
         typography: [...document.querySelectorAll('#pick-typography option')].filter((o) => o.value).length,
+        systems: (await (await fetch('/api/design-systems')).json()).systems.length,
         license: (document.getElementById('axis-license') || {}).textContent || '',
         licenseTitle: (document.getElementById('axis-license') || {}).title || '',
       }));
@@ -172,6 +173,7 @@ const TESTS = [
         notes: state,
         checks: [
           ['15 palettes listed', state.palettes === 15],
+          ['18 built-in design systems listed', state.systems >= 18],
           ['6 pairings listed', state.typography === 6],
           ['licence shown', /ITF-FFL/.test(state.license)],
           ['licence links to source', /fontshare/.test(state.licenseTitle)],
