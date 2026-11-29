@@ -215,7 +215,7 @@ const TESTS = [
     async run(page) {
       await openStudio(page, realDesign);
       const shots = [];
-      const themes = ['folio', 'paper', 'noir', 'slate'];
+      const themes = ['ink', 'obsidian', 'midnight'];
       const seen = [];
       for (const t of themes) {
         await page.click(`[data-theme-set="${t}"]`);
@@ -224,10 +224,11 @@ const TESTS = [
           theme: document.documentElement.dataset.theme,
           bg: getComputedStyle(document.body).backgroundColor,
           color: getComputedStyle(document.body).color,
+          font: getComputedStyle(document.body).fontFamily,
         })));
         shots.push(await shot(page, 'theme-' + t));
       }
-      await page.click('[data-theme-set="noir"]');
+      await page.click('[data-theme-set="midnight"]');
       await page.waitForTimeout(250);
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(1200);
@@ -239,9 +240,10 @@ const TESTS = [
         shots,
         notes: { seen, persisted },
         checks: [
-          ['all four themes apply', checking],
-          ['each theme has its own background', distinct === 4],
-          ['choice survives reload', persisted === 'noir'],
+          ['all three themes apply', checking],
+          ['each theme has its own background', distinct === 3],
+          ['each theme has its own body font', /Zodiak/.test(seen[0].font) && /Ranade/.test(seen[1].font) && /Satoshi/.test(seen[2].font)],
+          ['choice survives reload', persisted === 'midnight'],
         ],
       };
     },

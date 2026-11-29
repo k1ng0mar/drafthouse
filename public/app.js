@@ -1327,10 +1327,15 @@ $('btn-variants').addEventListener('click', () => {
   $('btn-variants').setAttribute('aria-pressed', String(state.variants > 1));
   $('btn-variants').classList.toggle('active', state.variants > 1);
 });
-/* Theme switch: four curated looks, persisted, no flash (set in <head>). */
+/* Theme switch: three curated looks, persisted, no flash (set in <head>). */
 const THEME_KEY = 'dh-theme';
+const THEME_IDS = ['ink', 'obsidian', 'midnight'];
+const THEME_ALIASES = { folio: 'ink', paper: 'ink', noir: 'obsidian', slate: 'midnight' };
+function normalizeTheme(name) {
+  return THEME_ALIASES[name] || (THEME_IDS.includes(name) ? name : 'ink');
+}
 function applyTheme(name) {
-  if (!['folio', 'paper', 'noir', 'slate'].includes(name)) name = 'folio';
+  name = normalizeTheme(name);
   document.documentElement.dataset.theme = name;
   localStorage.setItem(THEME_KEY, name);
   for (const dot of document.querySelectorAll('#theme-switch .theme-dot')) {
@@ -1340,7 +1345,7 @@ function applyTheme(name) {
 for (const dot of document.querySelectorAll('#theme-switch .theme-dot')) {
   dot.addEventListener('click', () => applyTheme(dot.dataset.themeSet));
 }
-applyTheme(localStorage.getItem(THEME_KEY) || 'folio');
+applyTheme(localStorage.getItem(THEME_KEY) || 'ink');
 
 /* ---------- artboard filmstrip ---------- */
 function artboardHasHtml(ab) {

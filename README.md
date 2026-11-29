@@ -95,7 +95,7 @@ Structure, colour and type are separate choices:
 
 `npm run audit:tokens` fails if any direction, palette or saved design system drops below WCAG AA contrast.
 
-The studio's own interface has four themes: Folio, Paper, Noir and Slate.
+The studio's own interface has three themes: Ink (Zodiak, warm paper and vermilion), Obsidian (Ranade, acid lime on graphite) and Midnight (Satoshi, cobalt on slate). Saved picks from the old four themes migrate to the closest new look.
 
 ## Photographs
 

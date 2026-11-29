@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drafthouse Studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c1a17'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' fill='%23f6f3eb' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=zodiak@400,500,700&f[]=satoshi@400,500,700&f[]=ranade@400,500,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
-<script>document.documentElement.dataset.theme = localStorage.getItem('dh-theme') || 'folio';
+<script>document.documentElement.dataset.theme = ({ folio: 'ink', paper: 'ink', noir: 'obsidian', slate: 'midnight' })[localStorage.getItem('dh-theme')] || localStorage.getItem('dh-theme') || 'ink';
 document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project' : 'home';</script>
 </head>
 <body>
@@ -17,10 +17,9 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
     <a class="brand" href="#/" title="All projects"><span class="brand-mark">D</span><span class="brand-text">Drafthouse<small>Studio</small></span></a>
     <div id="shared-controls" class="top-controls">
       <div id="theme-switch" role="radiogroup" aria-label="Studio theme" title="Studio theme">
-        <button class="theme-dot" data-theme-set="folio" role="radio" title="Folio (warm light)"><i></i></button>
-        <button class="theme-dot" data-theme-set="paper" role="radio" title="Paper (ink on paper)"><i></i></button>
-        <button class="theme-dot" data-theme-set="noir" role="radio" title="Noir (warm dark)"><i></i></button>
-        <button class="theme-dot" data-theme-set="slate" role="radio" title="Slate (cool dark)"><i></i></button>
+        <button class="theme-dot" data-theme-set="ink" role="radio" title="Ink (warm paper, vermilion)"><i></i></button>
+        <button class="theme-dot" data-theme-set="obsidian" role="radio" title="Obsidian (acid lime)"><i></i></button>
+        <button class="theme-dot" data-theme-set="midnight" role="radio" title="Midnight (cobalt)"><i></i></button>
       </div>
       <span id="model-badge" class="mono-badge" title="Active model provider">—</span>
       <button id="btn-settings" class="icon-btn" title="Settings: model providers" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
