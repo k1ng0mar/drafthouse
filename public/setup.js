@@ -71,8 +71,16 @@ async function scanHarnesses() {
   const harnesses = (setup.data.harnesses || []).filter((h) => !JUNK.test(h.id));
   const adapterOf = (id) => setup.adapters.find((a) => a.id === id);
   const endpointOf = (id) => (setup.data.endpoints || []).find((e) => e.id === HARNESS_ENDPOINT[id]);
-  // Runnable harnesses first, then ones with an endpoint, then MCP-only.
-  const rank = (h) => (adapterOf(h.id) && adapterOf(h.id).available ? 0 : endpointOf(h.id) ? 1 : 2);
+  // ACP runtimes first, then other runnable harnesses, then endpoints, then
+  // MCP-only tools. ACP is the default because it keeps a native session and
+  // receives the studio's MCP tools inside the run.
+  const rank = (h) => {
+    const a = adapterOf(h.id);
+    if (a && a.available && (a.acp || a.transport === 'acp')) return 0;
+    if (a && a.available) return 1;
+    if (endpointOf(h.id)) return 2;
+    return 3;
+  };
   const known = harnesses.filter((h) => h.known).sort((a, b) => rank(a) - rank(b));
   const other = harnesses.filter((h) => !h.known);
 
