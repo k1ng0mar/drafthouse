@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drafthouse Studio</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c1a17'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' fill='%23f6f3eb' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/assets/drafthouse-mark.png" type="image/png">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=zodiak@400,500,700&f[]=satoshi@400,500,700&f[]=ranade@400,500,700&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
 </head>
 <body>
   <header id="topbar">
-    <a class="brand" href="#/" title="All projects"><span class="brand-mark">D</span><span class="brand-text">Drafthouse<small>Studio</small></span></a>
+    <a class="brand" href="#/" title="All projects"><img class="brand-mark" src="/assets/drafthouse-mark.png" alt=""><span class="brand-text">Drafthouse<small>Studio</small></span></a>
     <div id="shared-controls" class="top-controls">
       <div id="theme-switch" role="radiogroup" aria-label="Studio theme" title="Studio theme">
         <button class="theme-dot" data-theme-set="ink" role="radio" title="Ink (warm paper, vermilion)"><i></i></button>
@@ -254,7 +254,7 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
 
   <div id="setup-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Studio setup">
     <aside class="setup-side">
-      <div class="brand"><span class="brand-mark">D</span> Drafthouse</div>
+      <div class="brand"><img class="brand-mark" src="/assets/drafthouse-mark.png" alt=""> Drafthouse</div>
       <h2>A design canvas for your agent.</h2>
       <ol class="setup-steps">
         <li class="on"><strong>Pick who does the work</strong><span>An agent harness on this machine, or your own API key.</span></li>

@@ -126,9 +126,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 .brand { display: flex; align-items: center; gap: var(--g-sm); font-family: var(--font-display); font-weight: 700; font-size: 17px; white-space: nowrap; }
 .brand-mark {
-  width: 28px; height: 28px; display: grid; place-items: center;
-  background: var(--primary); color: var(--on-primary); border-radius: var(--r-sm);
-  font-size: 15px;
+  width: 28px; height: 28px; display: block; object-fit: contain;
 }
 #project-name {
   font-family: var(--font-body); font-size: 14px; font-weight: 600; color: var(--on-surface);
@@ -528,7 +526,7 @@ dialog textarea { resize: vertical; }
 [data-view="project"] #home { display: none; }
 #home[hidden], #workspace[hidden] { display: none; }
 a.brand { color: inherit; text-decoration: none; }
-a.brand:hover .brand-mark { background: var(--tertiary); }
+a.brand:hover .brand-mark { opacity: .8; }
 
 /* ================= home ================= */
 #home { flex: 1; overflow-y: auto; padding: 56px var(--g-xl) 80px; }
@@ -591,7 +589,7 @@ a.brand:hover .brand-mark { background: var(--tertiary); }
 #setup-overlay:not(.hidden) { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; align-items: stretch; justify-content: stretch; }
 .setup-side { background: var(--on-surface); color: var(--bg); padding: 40px 36px; display: flex; flex-direction: column; gap: 28px; }
 .setup-side .brand { color: var(--bg); }
-.setup-side .brand-mark { background: var(--bg); color: var(--on-surface); }
+.setup-side .brand-mark { opacity: .9; }
 .setup-side h2 { font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.25; margin: 12px 0 0; }
 .setup-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; counter-reset: step; }
 .setup-steps li { counter-increment: step; display: grid; grid-template-columns: 30px 1fr; column-gap: 10px; opacity: .6; }
