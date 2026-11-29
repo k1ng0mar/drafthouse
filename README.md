@@ -90,7 +90,7 @@ For website and repo imports, a configured model assigns roles (ground, text, ac
 Structure, colour and type are separate choices:
 
 - 7 directions (layout posture), for example editorial print, dark console, alpine minimal. When a brief names no look and no design system is chosen, a keyword match picks one; otherwise three are dealt from those your recent projects did not use and a short model call picks the best fit, so consecutive builds do not converge on one look.
-- 12 colour palettes
+- 15 colour palettes
 - 6 type pairings from Fontshare (ITF Free Font Licence). Fonts load from the Fontshare API and are never bundled.
 
 `npm run audit:tokens` fails if any direction, palette or saved design system drops below WCAG AA contrast.

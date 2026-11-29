@@ -171,7 +171,7 @@ const TESTS = [
         shots: [s],
         notes: state,
         checks: [
-          ['12 palettes listed', state.palettes === 12],
+          ['15 palettes listed', state.palettes === 15],
           ['6 pairings listed', state.typography === 6],
           ['licence shown', /ITF-FFL/.test(state.license)],
           ['licence links to source', /fontshare/.test(state.licenseTitle)],
