@@ -80,7 +80,6 @@ async function scanHarnesses() {
     return 3;
   };
   const known = harnesses.filter((h) => h.known).sort((a, b) => rank(a) - rank(b));
-  const other = harnesses.filter((h) => !h.known);
 
   list.innerHTML = '';
   if (!known.length) {
@@ -108,18 +107,6 @@ async function scanHarnesses() {
     card.querySelector('.harness-ver').textContent = a && a.version ? a.version : h.evidence || '';
     card.addEventListener('click', () => pickHarness(h, a, ep, card));
     list.appendChild(card);
-  }
-  const otherBox = $('harness-other');
-  const otherList = $('harness-other-list');
-  otherList.textContent = '';
-  otherBox.classList.toggle('hidden', !other.length);
-  for (const h of other) {
-    const row = document.createElement('div');
-    row.className = 'harness-other-row';
-    row.innerHTML = '<strong></strong><span></span>';
-    row.querySelector('strong').textContent = h.name;
-    row.querySelector('span').textContent = h.evidence;
-    otherList.appendChild(row);
   }
   // One obvious harness: preselect it.
   const first = list.querySelector('.harness-card');

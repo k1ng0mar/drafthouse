@@ -896,11 +896,6 @@ a.icon-btn { text-decoration: none; }
 .harness-test span { flex: 1; min-width: 180px; }
 .harness-mcp summary { cursor: pointer; font-size: 13px; color: var(--on-surface-var); }
 .harness-mcp pre { white-space: pre-wrap; font-size: 11.5px; background: var(--bg); border: 1px solid var(--outline-var); border-radius: var(--r-sm); padding: 8px; margin: 8px 0; }
-.harness-other { margin: 0 0 12px; font-size: 13px; color: var(--on-surface-var); }
-.harness-other.hidden { display: none; }
-.harness-other summary { cursor: pointer; }
-.harness-other-row { display: flex; gap: 8px; padding: 3px 0; }
-.harness-other-row span { font-family: var(--font-mono); font-size: 11.5px; }
 .byok-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .preset { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--outline-var); background: var(--bg); }
 .byok-detected { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }

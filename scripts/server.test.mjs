@@ -173,6 +173,10 @@ try {
   ok('the default design system loads', json(await raw('GET', '/api/design-systems/default')).id === 'default');
   const detect = json(await raw('GET', '/api/setup/detect'));
   ok('setup detection points at the real MCP server file', fs.existsSync(detect.mcpPath || ''), detect.mcpPath);
+  ok('setup detection lists known harnesses only', (detect.harnesses || []).every((h) => h.known), (detect.harnesses || []).filter((h) => !h.known));
+  ok('setup detection has no --help MCP guesses', !(detect.harnesses || []).some((h) => /--help mentions MCP/.test(h.evidence || '')));
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  ok('setup UI has no unknown MCP tool section', !indexHtml.includes('Other tools with an MCP config'));
   const statuses = {};
   for (const p of ['knobs', 'props', 'handoff', 'attachments', 'export', 'export/all']) statuses[p] = (await raw('GET', `/api/projects/${pid}/${p}`)).status;
   ok('project and export routes answer without a server error', Object.values(statuses).every((st) => st < 500), statuses);
