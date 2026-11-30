@@ -21,8 +21,8 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
         <button class="theme-dot" data-theme-set="obsidian" role="radio" title="Obsidian (acid lime)"><i></i></button>
         <button class="theme-dot" data-theme-set="midnight" role="radio" title="Midnight (cobalt)"><i></i></button>
       </div>
-      <span id="model-badge" class="mono-badge" title="Active model provider">—</span>
-      <button id="btn-settings" class="icon-btn" title="Settings: model providers" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <span id="model-badge" class="mono-badge" title="Active agent harness">—</span>
+      <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
 
@@ -46,7 +46,7 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
             <select id="home-system" aria-label="Design system" hidden></select>
             <button type="button" id="home-variants" class="icon-btn boxed" aria-pressed="false" title="Make three different takes to compare" aria-label="Three takes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="7" height="12" rx="1.5"/><rect x="14" y="6" width="7" height="12" rx="1.5"/></svg></button>
             <span class="home-spacer"></span>
-            <button type="button" id="home-model-chip" class="model-chip" title="Model provider: open Settings"><small>Model</small><b id="home-model-name">—</b></button>
+            <button type="button" id="home-model-chip" class="model-chip" title="Agent harness: run setup"><small>Harness</small><b id="home-model-name">—</b></button>
             <button type="submit" id="home-start" class="send-round" title="Start (Enter)" aria-label="Start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           </div>
         </div>
@@ -257,28 +257,14 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
       <div class="brand"><img class="brand-mark" src="/assets/drafthouse-mark.png" alt=""> Drafthouse</div>
       <h2>A design canvas for your agent.</h2>
       <ol class="setup-steps">
-        <li class="on"><strong>Pick who does the work</strong><span>An agent harness on this machine, or your own API key.</span></li>
+        <li class="on"><strong>Pick who does the work</strong><span>An agent harness on this machine drives generation, fixes and reviews.</span></li>
         <li><strong>Describe what you want</strong><span>Add screenshots, a logo or a brief. Short questions fill the gaps.</span></li>
         <li><strong>Refine and export</strong><span>Chat, comment, edit, arrange. Then HTML, PDF, PowerPoint or a folder.</span></li>
       </ol>
-      <p class="setup-foot">Harnesses run with their own login. Keys stay on this machine; the browser never sees them.</p>
+      <p class="setup-foot">Harnesses run with their own login and stay on this machine. The browser never sees their credentials.</p>
     </aside>
     <div id="setup-card">
       <div class="setup-brand">Step 1 of 3</div>
-
-      <div id="setup-mode" class="setup-step">
-        <h1>Who should do the design work?</h1>
-        <p class="setup-sub">You can switch any time in Settings.</p>
-        <button class="setup-choice primary-choice" data-mode="harness">
-          <span class="choice-tag">Recommended</span>
-          <strong>An agent harness on this machine</strong>
-          <span>Hermes, Pantheon, Claude Code, Codex, OpenCode… The studio finds what is installed and hands each brief to the one you pick.</span>
-        </button>
-        <button class="setup-choice" data-mode="byok">
-          <strong>Bring your own key</strong>
-          <span>Any OpenAI-compatible endpoint: OpenRouter, OpenAI, a gateway, or a local Ollama or LM Studio.</span>
-        </button>
-      </div>
 
       <div id="setup-harness" class="setup-step hidden">
         <h1>Pick a harness</h1>
@@ -292,29 +278,6 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
         </div>
       </div>
 
-      <div id="setup-api" class="setup-step hidden">
-        <h1>Bring your own key</h1>
-        <p class="setup-sub">Anything that speaks the OpenAI chat API. Keys are stored in data/config.json with owner-only permissions.</p>
-        <div id="byok-presets" class="byok-presets" aria-label="Presets"></div>
-        <div id="byok-detected" class="byok-detected hidden"></div>
-        <label>Base URL <input id="su-base" placeholder="https://openrouter.ai/api/v1"></label>
-        <label>API key <input id="su-key" type="password" placeholder="sk-…" autocomplete="off"></label>
-        <button id="su-fetch" class="ghost">Fetch models</button>
-        <div id="su-models" class="hidden">
-          <label>Main model <select id="su-model"></select></label>
-          <label>Review model (can see images, optional)
-            <select id="su-review">
-              <option value="">None: review the HTML only</option>
-              <option value="__main__">Same as the main model</option>
-            </select>
-          </label>
-        </div>
-        <div class="setup-actions">
-          <button id="api-back" class="ghost">Back</button>
-          <button id="api-connect" class="primary" disabled>Connect</button>
-        </div>
-      </div>
-
       <div id="setup-done" class="setup-step hidden">
         <h1>Ready.</h1>
         <p class="setup-done-line"><span id="done-model"></span></p>
@@ -325,15 +288,10 @@ document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project
   </div>
 
   <dialog id="settings-dialog">
-    <h2>Model providers</h2>
-    <p class="dialog-hint">Any OpenAI-compatible endpoint works: OpenRouter, OpenAI, a gateway, vLLM, Ollama…</p>
-    <div id="provider-list"></div>
-    <button id="btn-add-provider" class="ghost">＋ Add provider</button>
-    <label class="review-model-row">Self-review model (optional, vision)
-      <input id="review-model" placeholder="model id that can see images — enables screenshot review" value="">
-    </label>
+    <h2>Settings</h2>
+    <p class="dialog-hint">Generation, fix rounds and reviews all run through the selected agent harness.</p>
     <label class="photos-row"><input type="checkbox" id="photos-on" checked> Find openly licensed photos for designs
-      <span class="dialog-hint">Photo subjects the model names are searched on Wikimedia Commons and Openverse. Each photo is credited on the page.</span>
+      <span class="dialog-hint">Photo subjects the harness names are searched on Wikimedia Commons and Openverse. Each photo is credited on the page.</span>
     </label>
     <div class="dialog-actions">
       <button id="btn-rerun-setup" class="ghost">Run setup again</button>

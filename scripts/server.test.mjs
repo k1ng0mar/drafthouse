@@ -104,9 +104,9 @@ try {
   ok('a screen added during a generation survives it', after.artboards.some((a) => a.id === addedDuring));
   // The picker's "default" system is not a choice: with no look named, three
   // directions are dealt, one is picked, and the generation follows it.
-  // Time per design: the review runs once, on the draft, and its must-fix
-  // items join the gate's in one rewrite; at most two rewrites in all.
-  ok('the design review runs once per design', prompts.filter((b) => b.includes('demanding senior design director')).length === 1, prompts.length);
+  // BYOK is gone: the critic never uses a model endpoint. In an ACP setup it
+  // runs through the harness; this HTTP test has no harness, so it is skipped.
+  ok('the design review does not use a provider endpoint', prompts.filter((b) => b.includes('demanding senior design director')).length === 0, prompts.length);
   ok('at most two rewrites per design', prompts.filter((b) => b.includes('A RENDER CHECK')).length <= 2);
   ok('a direction is picked from three dealt ones', prompts.some((b) => b.includes('You choose a visual direction')));
   ok('the generation is given that one direction', prompts.some((b) => b.includes('ACTIVE VISUAL DIRECTION')));
@@ -155,12 +155,15 @@ try {
   const exp = await raw('GET', `/api/projects/${pid}/export`);
   ok('exported designs are served sandboxed (they are model-written HTML)', /sandbox/.test(exp.headers['content-security-policy'] || ''));
 
-  // A saved key never follows a changed base URL.
+  // BYOK is gone: provider fields are neither exposed nor writable.
   const cfg = json(await raw('GET', '/api/config'));
-  ok('keys are masked for the browser', cfg.providers[0].apiKey !== 'sk-real-secret-key' && cfg.providers[0].hasKey === true);
-  await raw('POST', '/api/config', { body: { providers: [{ ...cfg.providers[0], baseUrl: 'https://evil.example/v1' }] } });
+  ok('provider config is not exposed to the browser', cfg.providers === undefined && cfg.active === undefined);
+  await raw('POST', '/api/config', { body: { providers: [{ id: 'fake', baseUrl: 'https://evil.example/v1', apiKey: 'sk-real-secret-key' }] } });
   const saved = JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8'));
-  ok('a masked key is dropped when the base URL changes', saved.providers[0].apiKey === '' && saved.providers[0].baseUrl === 'https://evil.example/v1');
+  ok('provider config cannot be written back', saved.providers[0].baseUrl !== 'https://evil.example/v1' && saved.providers[0].apiKey === 'sk-real-secret-key');
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  const setupJs = fs.readFileSync(path.join(ROOT, 'public', 'setup.js'), 'utf8');
+  ok('BYOK UI is gone', !/bring your own key|setup-api|provider-list|su-key/i.test(indexHtml) && !/renderByok|api-connect|su-fetch/i.test(setupJs));
   ok('config.json stays owner-only', (fs.statSync(path.join(data, 'config.json')).mode & 0o777) === 0o600);
 
   // Every route module answers after the server.js split (a moved inline
@@ -175,7 +178,6 @@ try {
   ok('setup detection points at the real MCP server file', fs.existsSync(detect.mcpPath || ''), detect.mcpPath);
   ok('setup detection lists known harnesses only', (detect.harnesses || []).every((h) => h.known), (detect.harnesses || []).filter((h) => !h.known));
   ok('setup detection has no --help MCP guesses', !(detect.harnesses || []).some((h) => /--help mentions MCP/.test(h.evidence || '')));
-  const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   ok('setup UI has no unknown MCP tool section', !indexHtml.includes('Other tools with an MCP config'));
   const statuses = {};
   for (const p of ['knobs', 'props', 'handoff', 'attachments', 'export', 'export/all']) statuses[p] = (await raw('GET', `/api/projects/${pid}/${p}`)).status;

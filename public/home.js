@@ -282,18 +282,17 @@ function closeSystemPop() {
   $('home-system-chip').setAttribute('aria-expanded', 'false');
 }
 
-/* Harness first: name the agent when one drives generation, else the model behind the key. */
+/* Harness chip: the ACP runtime that does generation, fixes and reviews. */
 function renderModelChip() {
   const cfg = state.config || {};
-  const p = (cfg.providers || []).find((x) => x.id === cfg.active) || (cfg.providers || [])[0];
   const label = $('home-model-chip').querySelector('small');
-  if (cfg.driver) {
-    const a = (typeof adapters !== 'undefined' ? adapters : []).find((x) => x.id === cfg.driver);
+  const a = cfg.driver ? (typeof adapters !== 'undefined' ? adapters : []).find((x) => x.id === cfg.driver) : null;
+  if (a && a.available) {
     label.textContent = 'Agent';
-    $('home-model-name').textContent = a ? a.name : cfg.driver;
-  } else if (p) {
-    label.textContent = 'Your key';
-    $('home-model-name').textContent = p.model || p.name;
+    $('home-model-name').textContent = a.name;
+  } else if (cfg.driver) {
+    label.textContent = 'Harness';
+    $('home-model-name').textContent = cfg.driver;
   } else {
     label.textContent = 'Not connected';
     $('home-model-name').textContent = 'Connect';
@@ -384,7 +383,7 @@ async function startFromHome(e) {
   if (e) e.preventDefault();
   const brief = $('home-input').value.trim() || (home.files.length ? 'Use the attached files.' : '');
   if (!brief) { $('home-input').focus(); return; }
-  if (!(state.config && ((state.config.providers || []).length || state.config.driver))) { openSetup(); return; }
+  if (!state.config || !state.config.driver) { openSetup(); return; }
   const btn = $('home-start');
   btn.disabled = true;
   try {

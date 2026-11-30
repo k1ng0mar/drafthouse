@@ -2,7 +2,7 @@
 
 An open-source design canvas for agent harnesses such as Hermes and Pantheon. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder.
 
-The work is done by an agent harness you already run: the studio finds the ones installed on this machine, tests each one with a tiny real turn, then gives the chosen harness its own project workspace and native session. Every screen it writes still goes through the mechanical gate and the design review before you see it. Harnesses can also drive the studio themselves over MCP or HTTP. Bring your own key is the alternative: any endpoint that speaks the OpenAI chat API.
+The work is done by an agent harness you already run: the studio finds the ones installed on this machine, tests each one with a tiny real turn, then gives the chosen harness its own project workspace and ACP session. Every screen it writes still goes through the mechanical gate and the design review before you see it. Harnesses can also drive the studio themselves over MCP or HTTP. There is no bring your own key path: fix rounds and the design review run through the same harness as generation.
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the draft at the same time. One rewrite then fixes the gate's findings and the review's must-fix items together; a second runs only if a must-fix gate finding still stands. The best version seen is the one you get.
 
@@ -30,10 +30,9 @@ Requires Node 20 or newer and, for rendering, Chrome or Chromium. There is no bu
 
 The server listens on `127.0.0.1` only, on purpose: it has no login, and it can run agent CLIs on your behalf. Do not put it behind a proxy or bind it to another interface.
 
-On first run, setup asks who should do the design work:
+On first run, setup detects an ACP harness and connects it:
 
-- **An agent harness on this machine** (recommended). The studio scans PATH and config folders, lists every harness it finds, and offers a Test connection button that sends one real "reply ok" turn through that harness. Pick one and each project gets a workspace under `data/projects/<id>/workspace`. Briefs run there, ACP sessions are resumed on follow up turns when the harness supports it, and the studio MCP server is attached to the run in canvas mode so the harness writes screens instead of asking the studio to spawn another model. Fix rounds, design review and all checks stay with the studio. Bring your own key remains available for those quick passes.
-- **Bring your own key.** Presets for OpenRouter, OpenAI, Ollama and LM Studio, one-click connect for endpoints already reachable with a key in your environment, or any base URL plus key. Pick a main model and, optionally, a review model that can see images. Keys stay on the server; OAuth credentials are never read.
+- **Agent harness on this machine** (primary). The studio scans PATH and config folders, lists known harnesses, and offers a Test connection button that sends one real "reply ok" turn through that harness. Pick one (Hermes is the default) and each project gets a workspace under `data/projects/<id>/workspace`. Briefs, fix rounds and the design review all run there through ACP. The studio MCP server stays available for agents that call Drafthouse themselves.
 
 After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the nine artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
 
@@ -156,7 +155,7 @@ Everything has a working default; these environment variables change it.
 | `DRAFTHOUSE_IMPORT_ROOTS` | (unset) | Extra folders, separated like `PATH`, that local repo imports may read besides your home directory. |
 | `DRAFTHOUSE_PHOTOS` | (unset) | `0` turns photo search off, whatever Settings says. |
 
-Model providers, the chosen harness, the review model and photo search are set in the studio (setup and Settings) and stored in `data/config.json`, which is written with mode 600 on every save. The browser only ever sees keys masked (first four and last two characters). A saved key is dropped if its provider's base URL changes, and the studio says so.
+The chosen harness and photo search are set in the studio (setup and Settings) and stored in `data/config.json`, which is written with mode 600 on every save. No API keys are stored there; the ACP harness uses its own login.
 
 ## Security model
 
@@ -179,7 +178,6 @@ lib/pipeline.js    generate, refine and interview runs; the gate loop; model tur
 lib/artifacts.js   screens, versions, slider overrides, standalone documents for export
 mcp-server.js      stdio MCP server
 public/            browser UI, vanilla JS: home, workspace, canvas runtime, setup
-lib/gateway.js     OpenAI-compatible model client
 lib/prompt.js      generate and refine prompts
 lib/gate.js        mechanical checks and per-type gate profiles
 lib/critic.js      design-director review (HTML or screenshot)
@@ -210,9 +208,9 @@ scripts/           render workers (gate-render, shot, export-render, site-tokens
 scripts/fixtures/  test files and the browser suite's seed data (e2e-data/)
 ```
 
-A request goes `server.js` → a route in `lib/routes/` or `lib/pipeline.js` → `prompt.js` builds messages (with `attachments.attach`) → a model turn through `gateway.js` or `adapters.js` → `gateLoop` in `pipeline.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs and the critic, then at most two rewrites → the result lands on the screen the run started on (`landArtifact` in `artifacts.js`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
+A request goes `server.js` → a route in `lib/routes/` or `lib/pipeline.js` → `prompt.js` builds messages (with `attachments.attach`) → an ACP turn through `adapters.js` and `acp.js` → `gateLoop` in `pipeline.js` runs `gate.js` (static checks, then `scripts/gate-render.mjs` in Chromium), mechanical repairs and the critic, then at most two rewrites through the same harness → the result lands on the screen the run started on (`landArtifact` in `artifacts.js`) and becomes a version. Browser scripts share one global scope and load in order: `app.js`, `attach.js`, `panels.js`, `setup.js`, `settings.js`, `home.js`; `canvas.js` is injected into the design iframe.
 
-Projects, design systems and provider config live in `data/`, which is git-ignored. `data/config.json` holds API keys and is written with mode 600.
+Projects and design systems live in `data/`, which is git-ignored. `data/config.json` holds the chosen harness and photo preference, written with mode 600.
 
 ## Tests
 

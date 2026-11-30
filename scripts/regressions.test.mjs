@@ -247,13 +247,13 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
 /* ---------------- store ---------------- */
 {
   const cfgFile = path.join(tmpData, 'config.json');
-  store.saveConfig({ active: 'a', providers: [{ id: 'a', apiKey: 'secret' }] });
+  store.saveConfig({ driver: 'hermes' });
   ok('config is written owner-only', (fs.statSync(cfgFile).mode & 0o777) === 0o600);
   fs.writeFileSync(cfgFile, '{ half-written');
   ok('a corrupt config is reported, not silently replaced', /not valid JSON/.test(throwsMsg(() => store.loadConfig()) || ''));
   ok('the corrupt file is left for the user to fix', fs.readFileSync(cfgFile, 'utf8') === '{ half-written');
   fs.unlinkSync(cfgFile);
-  ok('a missing config is a first run', store.loadConfig().providers.length === 0);
+  ok('a missing config defaults to the Hermes ACP harness', store.loadConfig().driver === 'hermes');
   ok('a missing project is null, not an exception', store.loadProject('ffffffffffff') === null);
   ok('a bad project id is a 400', (() => { try { store.loadProject('../x'); } catch (e) { return e.status === 400; } return false; })());
   const legacy = store.createProject('legacy');

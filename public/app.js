@@ -1172,32 +1172,21 @@ async function exportAs(kind) {
   }
 }
 
-/* Harness first: when an agent harness drives generation, that is what the
-   badge names. A bring-your-own-key endpoint shows as the model it calls. */
+/* ACP harness is the only generation path. The badge names it, nothing else. */
 function updateBadge() {
   const cfg = state.config;
   const badge = $('model-badge');
   const chip = typeof renderModelChip === 'function' ? renderModelChip : () => {};
-  if (cfg && cfg.driver) {
-    const a = (adapters || []).find((x) => x.id === cfg.driver);
-    const name = a ? a.name : cfg.driver;
-    badge.textContent = `agent · ${name}`;
-    badge.title = `Generation runs through the ${name} harness. Change it in Settings.`;
+  const a = cfg && cfg.driver ? (adapters || []).find((x) => x.id === cfg.driver) : null;
+  if (a && a.available) {
+    badge.textContent = `agent · ${a.name}`;
+    badge.title = `Generation, fixes and reviews run through ${a.name}.`;
     badge.className = 'mono-badge ok';
-    chip();
-    return;
-  }
-  if (!cfg || !cfg.providers || !cfg.providers.length) {
+  } else {
     badge.textContent = 'not connected';
-    badge.title = 'Connect an agent harness or your own API key';
+    badge.title = 'Connect an ACP harness in setup';
     badge.className = 'mono-badge err';
-    chip();
-    return;
   }
-  const p = cfg.providers.find((x) => x.id === cfg.active) || cfg.providers[0];
-  badge.textContent = `key · ${p.model}`;
-  badge.title = `Your own key: ${p.name} (${p.baseUrl || ''}), model ${p.model}`;
-  badge.className = 'mono-badge ok';
   chip();
 }
 let adapters = [];
@@ -1307,8 +1296,7 @@ async function boot() {
     document.documentElement.dataset.ready = '1';
     updateStageVisibility();
     updateBadge();
-    // First run: no provider configured → the setup screen takes over.
-    if (!(state.config.providers || []).length && !state.config.driver) openSetup();
+    if (!state.config.driver) openSetup();
   } catch (e) {
     addMsg('error', 'Startup: ' + e.message);
   }
