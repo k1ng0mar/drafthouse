@@ -65,6 +65,14 @@ ok('another runtime does not inherit the handle', workspace.readSession(project.
 workspace.clearSession(project.id, 'hermes');
 ok('clearSession removes only that runtime', workspace.readSession(project.id, 'hermes') === null);
 
+const firstCanvas = project.artboards[0].id;
+const secondCanvas = store.addArtboard(project, 'Third screen').id;
+workspace.writeSession(project.id, 'hermes', 'first-canvas-session', firstCanvas);
+workspace.writeSession(project.id, 'hermes', 'second-canvas-session', secondCanvas);
+ok('each canvas retains its own runtime session', workspace.readSession(project.id, 'hermes', firstCanvas) === 'first-canvas-session' && workspace.readSession(project.id, 'hermes', secondCanvas) === 'second-canvas-session');
+workspace.clearSession(project.id, 'hermes', firstCanvas);
+ok('clearing a canvas session leaves sibling sessions intact', workspace.readSession(project.id, 'hermes', firstCanvas) === null && workspace.readSession(project.id, 'hermes', secondCanvas) === 'second-canvas-session');
+
 const servers = workspace.mcpServers(project);
 ok('ACP session/new gets one MCP server', servers.length === 1, servers);
 ok('MCP server runs the studio mcp-server.js', servers[0].args.some((a) => a.endsWith('mcp-server.js')), servers[0].args);
