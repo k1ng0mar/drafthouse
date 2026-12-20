@@ -139,8 +139,8 @@ const TOOLS = MODE === 'canvas' ? CANVAS_TOOLS : STUDIO_TOOLS;
 const SKILL_TEXT = `DRAFTHOUSE STUDIO — DESIGN WORKFLOW
 
 You are driving a design studio that produces finished, single-file HTML design
-artifacts (websites, mobile screens, dashboards, decks) and gates them through
-mechanical + taste checks before delivery.
+artifacts (websites, app screens, dashboards, diagrams, decks) and gates them
+through mechanical + taste checks before delivery.
 
 HOW TO GENERATE
 1. Call drafthouse_generate with a SPECIFIC brief: artifact type, subject,
@@ -151,8 +151,9 @@ HOW TO GENERATE
    the user's intent (never invent facts the user did not give) and re-generate
    with the answers appended to the brief.
 3. Every delivered artifact has passed a mechanical gate (contrast, overflow,
-   placeholder checks) and a taste critic. Trust the gate report; surface
-   remaining critic notes to the user as advisory.
+   placeholder checks, the craft floor) and a taste critic. Trust the gate
+   report; surface remaining critic notes to the user as advisory.
+4. A 409 means a run is already in flight for that project. Wait, do not retry.
 
 REFINE DISCIPLINE
 - One named change per refine: "make the hero headline larger" — not a list of
@@ -165,19 +166,26 @@ REFINE DISCIPLINE
 TASTE RULES THE STUDIO ENFORCES
 - No invented metrics, testimonials, or statistics — placeholder facts must be
   visibly structural, not fake-credible.
-- Placeholder images are designed fields (typographic/gradient compositions),
-  never hotlinked stock photos.
+- Photos: mark <img data-dh-photo="search terms" alt="what it shows"> with no
+  src and the studio fetches an openly licensed photo and credits it. When the
+  model builds the page itself, a designed field stands in instead.
+- Hard bans that block export: no visible focus ring removed, every motion has
+  a prefers-reduced-motion fallback, no external asset URLs, alt text on every
+  image, accessible names on every svg, no trademark marks on wordmarks.
 - Avoid the generic AI kit: serif display + off-white + warm orange accent +
   card edge bars. Pick a direction that fits the domain.
 
 ARTIFACT TYPES
 website, web-app, mobile-app (phone frames, 44px targets), dashboard (filled
-with meaningful data), slides (1920x1080, no page scroll), one-pager,
+with meaningful data), diagram (9 nodes, 12 labelled connections, one reading
+path), slides (1920x1080, no page scroll), one-pager, design-system, wireframe,
 social/marketing. State the type in the brief when it matters.
 
 EXPORT
 drafthouse_export returns final standalone HTML with user overrides baked in.
-Projects persist server-side; reuse projectId across calls.
+Projects persist server-side; reuse projectId across calls. A screen with
+standing P0 gate findings refuses export; if the user says ship anyway, pass
+force=1 explicitly.
 `;
 
 let buf = '';

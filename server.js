@@ -22,7 +22,7 @@ const { send, serveStatic, rejectRequest, matchRoute } = require('./lib/http');
 const { handleGenerate, handleRefine, handleAnswers } = require('./lib/pipeline');
 const setupRoutes = require('./lib/routes/setup');
 
-const PORT = Number(process.env.PORT || 7749);
+const PORT = Number(process.env.PORT || 7750);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const routes = [

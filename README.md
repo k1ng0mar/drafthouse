@@ -23,18 +23,18 @@ A taste rule a design breaks on purpose can be marked **Deliberate** next to the
 
 ```bash
 npm install               # one optional package: playwright-core (rendering)
-node server.js            # http://127.0.0.1:7749
+node server.js            # http://127.0.0.1:7750
 ```
 
 Requires Node 20 or newer and, for rendering, Chrome or Chromium. There is no build step. Without `playwright-core` the studio still runs, but the rendered checks, PDF, PowerPoint, screenshot review and website import are unavailable, and every design carries a `render-unverified` note.
 
-The server listens on `127.0.0.1` only, on purpose: it has no login, and it can run agent CLIs on your behalf. Do not put it behind a proxy or bind it to another interface.
+The server listens on `127.0.0.1` only, on purpose: it has no login, and it can run agent CLIs on your behalf. Do not put it behind a proxy or bind it to another interface, unless the proxy authenticates every request itself (for example Cloudflare Access) and the hostname is added to `DRAFTHOUSE_ALLOWED_HOSTS`.
 
 On first run, setup detects an ACP harness and connects it:
 
 - **Agent harness on this machine.** The studio scans PATH and config folders for Hermes and offers a Test connection button that sends one real "reply ok" turn through it. Once connected, each project gets a workspace under `data/projects/<id>/workspace`. Briefs, fix rounds and the design review all run there through ACP. The studio MCP server stays available for agents that call Drafthouse themselves.
 
-After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the nine artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
+After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the ten artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
 
 In a project, the chat sits on the left: messages, a progress checklist for each turn, and collapsible rows for what the checks and the review found. Above the canvas are file tabs, one per screen (double-click to rename, × to delete, + to add), plus a Source tab for the HTML. The toolbar has reload, undo and redo across versions, the Tweaks switch, the modes (view, comment, edit, arrange, fields), device widths, zoom (Ctrl +, Ctrl −, Ctrl 0) and Present, which shows the finished page full screen.
 
@@ -48,6 +48,7 @@ Rendering (the gate, PDF, PowerPoint, thumbnails for the critic) uses `playwrigh
 | `web-app` | clickable product UI with real states |
 | `mobile-app` | phone-frame screens, 44px touch targets |
 | `dashboard` | dense metrics, tables and charts |
+| `diagram` | editorial diagram: nodes, labelled connections, one reading order |
 | `wireframe` | greyscale structure with labelled boxes |
 | `design-system` | token sheet, type scale, components with states |
 | `slides` | 1920×1080 frames, one idea per slide |
@@ -63,7 +64,7 @@ Attach files with the Attach button, by dropping them on the chat panel or home 
 - **Images** (PNG, JPG, WebP, GIF, SVG, up to 10 MB) go to the model as pixels. The model decides from what the image shows and what you say: a logo or product photo is placed in the design, and a screenshot is used as a layout reference. SVGs with scripts, event handlers, embedded HTML or `javascript:` links are refused.
 - **Documents** (DOCX, PPTX, XLSX, TXT, MD, CSV, TSV, JSON, HTML, CSS, XML, YAML, up to 15 MB) are read as text and used as the content source: paragraphs and headings from Word, slide text and notes from PowerPoint, sheets as rows from Excel. Office files are read directly from their XML, with no extra dependencies.
 
-A model that can't read images still gets the file names, and the chat tells you so. Set a vision model to use images properly. The harness gets the files copied into its sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
+A harness whose model cannot read images still gets the file names, and the chat tells you so. The harness gets the files copied into its sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
 
 ## Refining a design
 
@@ -130,11 +131,11 @@ When Drafthouse injects the server into a harness run it sets `DRAFTHOUSE_MCP_MO
 **REST.**
 
 ```bash
-curl -s localhost:7749/api/harness/generate -H 'content-type: application/json' \
+curl -s localhost:7750/api/harness/generate -H 'content-type: application/json' \
   -d '{"brief":"a pricing page for a coffee subscription","name":"Coffee"}' | jq -r .html
 ```
 
-The MCP server talks to the studio at `DRAFTHOUSE_URL` (default `http://127.0.0.1:7749`), so the studio must be running.
+The MCP server talks to the studio at `DRAFTHOUSE_URL` (default `http://127.0.0.1:7750`), so the studio must be running.
 
 **The other direction.** The studio runs Hermes itself as its generator. Each run happens in a throwaway sandbox directory, so the agent can't touch studio source. Those runs use your own Hermes login, and that tool's terms apply.
 
@@ -144,9 +145,10 @@ Everything has a working default; these environment variables change it.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PORT` | `7749` | Port the studio listens on (always on `127.0.0.1`). |
+| `PORT` | `7750` | Port the studio listens on (always on `127.0.0.1`). |
+| `DRAFTHOUSE_ALLOWED_HOSTS` | (unset) | Extra hostnames accepted in the `Host` header, comma separated. Only for a reverse proxy or tunnel in front of the studio. |
 | `DRAFTHOUSE_DATA` | `./data` | Where projects, design systems and `config.json` live. |
-| `DRAFTHOUSE_URL` | `http://127.0.0.1:7749` | Studio address used by `mcp-server.js`. |
+| `DRAFTHOUSE_URL` | `http://127.0.0.1:7750` | Studio address used by `mcp-server.js`. |
 | `DRAFTHOUSE_MCP_TIMEOUT_MS` | `900000` | How long the MCP server waits for one studio call. |
 | `DRAFTHOUSE_PW_PATH` | (unset) | A `node_modules` folder holding `playwright-core`, tried first. |
 | `DH_CHROME` | auto | Path to the Chrome or Chromium binary. |
@@ -203,8 +205,14 @@ lib/props.js       editable props
 lib/handoff.js     HANDOFF.md builder
 lib/designmd.js    DESIGN.md export (tokens as YAML, rules as prose)
 lib/adapters.js    drives installed agent CLIs
+lib/connection-test.js  one real smoke turn through a harness, with a failure classification
+lib/floor.js       the craft floor: bans and finish checks shared by prompt and gate
+lib/gateway.js     extracts HTML and JSON from a model reply, flattens messages
+lib/presetsystems.js  the built-in design systems and the three studio themes
+lib/workspace.js   each project's harness workspace, sessions and canvas MCP descriptor
 lib/store.js       disk storage under data/
 scripts/           render workers (gate-render, shot, export-render, site-tokens, pw), tests, audits, the brief battery
+scripts/craft.test.mjs  diagram type, svg names, cheap motion and the library rule
 scripts/fixtures/  test files and the browser suite's seed data (e2e-data/)
 ```
 
@@ -218,15 +226,15 @@ Projects and design systems live in `data/`, which is git-ignored. `data/config.
 npm test                 # unit, HTTP and rendered-gate tests, about two minutes (needs Chrome)
 npm run test:e2e         # browser suite: starts its own studio on a spare port with seed data
 npm run test:all         # both
-npm run walkthrough      # a real generation with a real model against the studio on 7749
+npm run walkthrough      # a real generation with a real model against the studio on 7750
 npm run battery          # six fixed briefs through a studio on its own data folder (DH_BASE)
 ```
 
-The battery (`scripts/battery.mjs`) runs a landing page, a one-pager, a clinic site, a dashboard, an app screen and a deck with a real model, and records per brief the time to the first draft and in total, rewrites, gate findings by severity, the review's verdict, direction and photos. Results go to `shots/battery/`; `--compare=<file>` prints the change against an earlier run. Use it to judge a change to prompts, gate or pipeline by numbers. It refuses port 7749.
+The battery (`scripts/battery.mjs`) runs a landing page, a one-pager, a clinic site, a dashboard, an app screen and a deck with a real model, and records per brief the time to the first draft and in total, rewrites, gate findings by severity, the review's verdict, direction and photos. Results go to `shots/battery/`; `--compare=<file>` prints the change against an earlier run. Use it to judge a change to prompts, gate or pipeline by numbers. It refuses port 7750.
 
-`npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, the rendered gate against two fixtures in `scripts/fixtures/render/`, gate profiles, props, handoff, and the token contrast audit.
+`npm test` runs, in order: file formats (ZIP, Office extraction, PPTX, knobs, imports), regressions (one check per defect fixed in the November 2026 audit), an HTTP suite that starts the server with a fake model endpoint (request guards, error codes, the generation lock, version numbering, key handling), gate tells, the rendered gate against two fixtures in `scripts/fixtures/render/`, gate profiles, props, craft, handoff, and the token contrast audit.
 
-The browser suite copies `scripts/fixtures/e2e-data` into a temporary folder, starts `server.js` on it, and stubs the model stream where a test needs one, so it never touches your projects. It covers the home screen and starting a project from it, uploads, arrange, Tweaks, the props panel, every export format, the interview and the design system dialog, and the layout, theme, focus and contrast checks. To run it against a studio you started yourself, set `DH_BASE`; port 7749 is refused unless `DH_ALLOW_LIVE=1`, because the suite edits and restores its fixtures. Screenshots go to `shots/`, which is git-ignored.
+The browser suite copies `scripts/fixtures/e2e-data` into a temporary folder, starts `server.js` on it, and stubs the model stream where a test needs one, so it never touches your projects. It covers the home screen and starting a project from it, uploads, arrange, Tweaks, the props panel, every export format, the interview and the design system dialog, and the layout, theme, focus and contrast checks. To run it against a studio you started yourself, set `DH_BASE`; port 7750 is refused unless `DH_ALLOW_LIVE=1`, because the suite edits and restores its fixtures. Screenshots go to `shots/`, which is git-ignored.
 
 ## Troubleshooting
 

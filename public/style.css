@@ -230,7 +230,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .msg.system-note { color: var(--on-surface-var); font-size: 13px; align-self: center; text-align: center; }
 .msg.system-note .steps { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .msg.system-note .step { font-size: 12.5px; color: var(--on-surface-var); }
-.msg.system-note .step.active { color: var(--on-surface); font-weight: 600; }
 .msg.system-note .step.todo { opacity: .55; }
 
 /* Interview card — the designer asks before it designs. */

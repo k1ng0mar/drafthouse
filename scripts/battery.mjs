@@ -9,7 +9,7 @@
  *   DH_BASE=http://127.0.0.1:7762 node scripts/battery.mjs [--only=bike] [--concurrency=2] [--label=kit] [--compare=shots/battery/<file>.json]
  *
  * Point DH_BASE at a studio on its own data folder: every brief creates a
- * project. Port 7749 is refused unless DH_ALLOW_LIVE=1.
+ * project. Port 7750 is refused unless DH_ALLOW_LIVE=1.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = (process.env.DH_BASE || '').replace(/\/$/, '');
 const arg = (name, fallback = null) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : fallback; };
 if (!BASE) { console.error('Set DH_BASE to a studio started on its own data folder, e.g. DRAFTHOUSE_DATA=/tmp/dh-battery PORT=7762 node server.js'); process.exit(2); }
-if (/:7749\b/.test(BASE) && process.env.DH_ALLOW_LIVE !== '1') { console.error('Refusing to run against 7749 (your live projects). Set DH_ALLOW_LIVE=1 to override.'); process.exit(2); }
+if (/:7750\b/.test(BASE) && process.env.DH_ALLOW_LIVE !== '1') { console.error('Refusing to run against 7750 (your live projects). Set DH_ALLOW_LIVE=1 to override.'); process.exit(2); }
 
 const SKIP = ' Skip questions and just build it.';
 const BRIEFS = [

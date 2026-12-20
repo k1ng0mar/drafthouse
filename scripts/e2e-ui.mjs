@@ -9,7 +9,7 @@
  *   npm run test:e2e                        # full suite, isolated server
  *   node scripts/e2e-ui.mjs --only=theme    # one test by name substring
  *   DH_BASE=http://127.0.0.1:7750 node scripts/e2e-ui.mjs   # an already running studio
- *     (that studio must hold the fixture projects; port 7749 is refused unless
+ *     (that studio must hold the fixture projects; port 7750 is refused unless
  *      DH_ALLOW_LIVE=1, because the suite edits and restores its fixtures)
  *
  * Screenshots + summary land in shots/tests/<timestamp>/
@@ -55,8 +55,8 @@ async function startStudio() {
 let studio = null;
 let BASE = process.env.DH_BASE;
 if (BASE) {
-  if (/:7749\b/.test(BASE) && process.env.DH_ALLOW_LIVE !== '1') {
-    console.error('Refusing to run against port 7749 (live data). Leave DH_BASE unset to use an isolated studio, or set DH_ALLOW_LIVE=1.');
+  if (/:7750\b/.test(BASE) && process.env.DH_ALLOW_LIVE !== '1') {
+    console.error('Refusing to run against port 7750 (live data). Leave DH_BASE unset to use an isolated studio, or set DH_ALLOW_LIVE=1.');
     process.exit(2);
   }
 } else {
@@ -502,6 +502,7 @@ const TESTS = [
         importCards: document.querySelectorAll('.system-card.add').length,
         types: document.querySelectorAll('#tpl-grid .tpl[data-type]').length,
         blank: document.querySelectorAll('#tpl-grid .tpl.blank').length,
+        examples: document.querySelectorAll('.example-chip').length,
         focus: document.activeElement && document.activeElement.id,
         exportHidden: getComputedStyle(document.getElementById('btn-export')).display === 'none' || !document.getElementById('btn-export').offsetParent,
       }));
@@ -511,7 +512,8 @@ const TESTS = [
           ['opens on home, not the canvas', info.view === 'home' && info.workspaceHidden],
           ['recent projects listed with live thumbnails', info.cards > 0 && info.thumbs > 0],
           ['design systems shown with import cards', info.systems > 0 && info.importCards === 3],
-          ['template grid offers blank plus all nine types', info.types === 9 && info.blank === 1],
+          ['template grid offers blank plus all ten types', info.types === 10 && info.blank === 1],
+          ['example briefs offered under the grid', info.examples === 5],
           ['prompt box focused', info.focus === 'home-input'],
           ['project-only controls hidden', info.exportHidden],
           ['no uncaught page errors', page.__errors.length === 0],

@@ -13,9 +13,9 @@ import { fileURLToPath } from 'url';
 import { findPlaywright, findChrome, launchArgs } from './pw.mjs';
 
 // A real run with a real model: it creates a project in whichever studio
-// DH_BASE points at (default: the one on 7749).
+// DH_BASE points at (default: the one on 7750).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BASE = process.env.DH_BASE || 'http://127.0.0.1:7749';
+const BASE = process.env.DH_BASE || 'http://127.0.0.1:7750';
 const { chromium } = findPlaywright() || (() => { console.error('playwright-core is not installed: run npm install'); process.exit(2); })();
 
 const BRIEF = (process.argv.find((a) => a.startsWith('--brief=')) || '').slice(8)

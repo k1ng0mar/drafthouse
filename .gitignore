@@ -1,4 +1,4 @@
-# Local data: projects, design systems, provider config with API keys
+# Local data: projects, design systems, harness config
 data/
 # Dependencies
 node_modules/

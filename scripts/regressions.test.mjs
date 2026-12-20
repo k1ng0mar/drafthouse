@@ -373,7 +373,7 @@ const throwsMsg = (f) => { try { f(); return null; } catch (e) { return e.messag
   const adapters = require('../lib/adapters');
   const saved = { ...process.env };
   process.env.DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS = '1';
-  process.env.PORT = '7749';
+  process.env.PORT = '7750';
   const env = adapters.harnessEnv('/tmp/run-x');
   ok('harness env drops the studio settings', !('DRAFTHOUSE_ALLOW_PRIVATE_IMPORTS' in env) && !('DRAFTHOUSE_DATA' in env) && !('PORT' in env));
   ok('harness env keeps the user setup the CLI needs', env.HOME === process.env.HOME && env.PATH === process.env.PATH);
