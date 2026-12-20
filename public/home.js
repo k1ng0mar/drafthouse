@@ -15,12 +15,40 @@ const TEMPLATES = [
   ['web-app', 'Web app', 'Product UI with states', '<rect x="6" y="9" width="36" height="26" rx="2"/><path d="M15 9v26"/><rect x="19" y="14" width="18" height="6" rx="1"/><rect x="19" y="23" width="8" height="8" rx="1"/><rect x="29" y="23" width="8" height="8" rx="1"/>'],
   ['mobile-app', 'Mobile app', 'Phone screens', '<rect x="16" y="5" width="16" height="34" rx="3"/><path d="M22 8h4"/><rect x="19" y="13" width="10" height="5" rx="1"/><rect x="19" y="21" width="10" height="2.5" rx="1"/><rect x="19" y="30" width="10" height="4" rx="2"/>'],
   ['dashboard', 'Dashboard', 'Metrics, tables, charts', '<rect x="6" y="9" width="36" height="26" rx="2"/><rect x="10" y="13" width="9" height="6" rx="1"/><rect x="21" y="13" width="9" height="6" rx="1"/><rect x="32" y="13" width="6" height="6" rx="1"/><path d="M10 31l7-6 6 3 7-7 8 5"/>'],
+  ['diagram', 'Diagram', 'Architecture, flows', '<rect x="4" y="18" width="11" height="9" rx="2"/><rect x="20" y="6" width="11" height="8" rx="2"/><rect x="20" y="31" width="11" height="8" rx="2"/><rect x="36" y="18" width="8" height="9" rx="2"/><path d="M15 22h5M25 14v4M25 27v4M31 22h5"/>'],
   ['slides', 'Slides', '16:9 deck, PPTX ready', '<rect x="4" y="12" width="28" height="18" rx="2"/><rect x="16" y="18" width="28" height="18" rx="2" class="fill"/><path d="M21 24h12M21 28h18"/>'],
   ['one-pager', 'Document', 'Printable one-pager', '<rect x="13" y="5" width="22" height="30" rx="2"/><path d="M17 11h10M17 16h14M17 20h14M17 24h9M17 29h6"/>'],
   ['wireframe', 'Wireframe', 'Structure, greyscale', '<rect x="6" y="9" width="36" height="26" rx="2" stroke-dasharray="3 2"/><path d="M10 14h12M10 18h20"/><rect x="10" y="22" width="12" height="9" rx="1" stroke-dasharray="2 2"/><path d="M10 22l12 9M22 22l-12 9" opacity=".5"/><rect x="26" y="22" width="12" height="9" rx="1" stroke-dasharray="2 2"/>'],
   ['social', 'Social post', 'Fixed-size asset', '<rect x="11" y="7" width="26" height="26" rx="2"/><circle cx="19" cy="15" r="3"/><path d="M11 28l8-7 6 5 4-3 8 6"/>'],
   ['design-system', 'Design system', 'Tokens, type, components', '<circle cx="14" cy="14" r="5"/><circle cx="24" cy="14" r="5" class="fill"/><circle cx="34" cy="14" r="5"/><path d="M9 26h30M9 31h20"/>'],
 ];
+
+/* Example briefs: one click fills the card, so a blank page never blocks a first run. */
+const EXAMPLES = [
+  ['website', 'A landing page for a small specialty coffee roastery in Kano'],
+  ['web-app', 'A booking app for a barber shop, with a working date picker'],
+  ['dashboard', 'A sales dashboard for a pharmacy chain, with labelled sample numbers'],
+  ['diagram', 'An architecture diagram of a payments API: mobile app, API, queue, ledger, bank'],
+  ['slides', 'A six slide investor update for a fintech seed round'],
+];
+
+function renderExamples() {
+  const host = $('home-examples');
+  if (!host) return;
+  host.textContent = '';
+  for (const [type, text] of EXAMPLES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'example-chip';
+    b.textContent = text;
+    b.onclick = () => {
+      $('home-input').value = text;
+      setHomeType(type);
+      $('home-input').focus();
+    };
+    host.appendChild(b);
+  }
+}
 
 function route() {
   const m = location.hash.match(/^#\/p\/([\w-]+)/);
@@ -282,7 +310,7 @@ function closeSystemPop() {
   $('home-system-chip').setAttribute('aria-expanded', 'false');
 }
 
-/* Harness chip: the ACP runtime that does generation, fixes and reviews. */
+/* Harness chip: the installed runtime that does generation, fixes and reviews. */
 function renderModelChip() {
   const cfg = state.config || {};
   const label = $('home-model-chip').querySelector('small');
@@ -290,6 +318,9 @@ function renderModelChip() {
   if (a && a.available) {
     label.textContent = 'Agent';
     $('home-model-name').textContent = a.name;
+  } else if (a) {
+    label.textContent = 'Not connected';
+    $('home-model-name').textContent = a.name + ' (offline)';
   } else if (cfg.driver) {
     label.textContent = 'Harness';
     $('home-model-name').textContent = cfg.driver;
@@ -477,5 +508,6 @@ $('lib-list').onclick = () => setLayout('list');
 }
 
 renderTemplates();
+renderExamples();
 setLayout(home.layout);
 window.addEventListener('hashchange', onRoute);

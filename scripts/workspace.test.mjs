@@ -61,7 +61,7 @@ const before = workspace.readSession(project.id, 'hermes');
 ok('a fresh project has no session handle', before === null, before);
 workspace.writeSession(project.id, 'hermes', 'abc123');
 ok('session handle is persisted per runtime', workspace.readSession(project.id, 'hermes') === 'abc123');
-ok('another runtime does not inherit the handle', workspace.readSession(project.id, 'claude') === null);
+ok('another runtime does not inherit the handle', workspace.readSession(project.id, 'some-other-runtime') === null);
 workspace.clearSession(project.id, 'hermes');
 ok('clearSession removes only that runtime', workspace.readSession(project.id, 'hermes') === null);
 

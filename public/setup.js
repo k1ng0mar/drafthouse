@@ -1,6 +1,7 @@
 'use strict';
-/* First-run setup. ACP harnesses are the only generation path. MCP stays for
- * the other direction: an agent that already runs Drafthouse calls its tools. */
+/* First-run setup. Hermes is the generation harness, detected on this machine.
+ * MCP stays for the other direction: an agent that already runs Drafthouse
+ * calls its tools. */
 
 /* global $, api, state, updateBadge, addMsg */
 
@@ -14,7 +15,7 @@ function showStep(id) {
     li.classList.toggle('on', done ? i === 1 : i === 0);
     li.classList.toggle('done', done && i === 0);
   });
-  $('setup-card').querySelector('.setup-brand').textContent = done ? 'Connected' : 'Step 1 of 3 · Harness';
+  $('setup-card').querySelector('.setup-brand').textContent = done ? 'Connected' : 'Step 1 of 2 · Harness';
 }
 
 function openSetup() {
@@ -32,14 +33,17 @@ function closeSetup() {
 
 const JUNK = /^\.|\.(old|broken|bak|update)|update-[A-Za-z0-9]+$/i;
 
-async function scanHarnesses() {
+async function scanHarnesses(refresh = false) {
   const list = $('harness-list');
-  list.innerHTML = '<div class="detect-scanning">Looking for installed harnesses…</div>';
+  list.innerHTML = '<div class="detect-scanning">Looking for an installed harness…</div>';
   $('harness-detail').classList.add('hidden');
   $('harness-use').disabled = true;
   setup.pick = null;
   try {
-    const [data, ad] = await Promise.all([api('/api/setup/detect'), api('/api/adapters').catch(() => ({ adapters: [] }))]);
+    // "Scan again" must see a CLI installed a moment ago; the server caches
+    // detection, so an explicit rescan asks it to bypass that cache.
+    const q = refresh ? '?refresh=1' : '';
+    const [data, ad] = await Promise.all([api('/api/setup/detect' + q), api('/api/adapters' + q).catch(() => ({ adapters: [] }))]);
     setup.data = data;
     setup.adapters = ad.adapters || [];
   } catch (e) {
@@ -63,7 +67,7 @@ async function scanHarnesses() {
   if (!sorted.length) {
     const p = document.createElement('div');
     p.className = 'detect-none';
-    p.textContent = 'No ACP harness found. Install Hermes to use the studio.';
+    p.textContent = 'No supported harness found. Install Hermes — it is the harness this studio drives.';
     list.appendChild(p);
     return;
   }
@@ -184,7 +188,7 @@ $('harness-use').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
-$('harness-rescan').addEventListener('click', scanHarnesses);
+$('harness-rescan').addEventListener('click', () => scanHarnesses(true));
 $('harness-back').addEventListener('click', () => closeSetup());
 
 function finishSetup(label, note) {

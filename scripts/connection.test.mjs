@@ -21,7 +21,10 @@ ok('connection test records a session id', Boolean(good.sessionId), good);
 ok('connection test ends in the output phase', good.phase === 'done', good.phase);
 delete adapters.DEFS.__ok;
 
-adapters.DEFS.__auth = { name: 'Auth Fail', bin: 'sh', versionArgs: [], buildArgs: () => ['-c', 'echo not logged in >&2; exit 1'], promptViaStdin: false };
+// The agent reads the initialize request first, so the client's write always
+// lands and the failure is always the exit — not a race between an EPIPE on
+// the pipe and the close handler that carries the stderr.
+adapters.DEFS.__auth = { name: 'Auth Fail', bin: 'sh', acpArgs: ['-c', 'read line; echo not logged in >&2; exit 1'], transport: 'acp', versionArgs: [] };
 const bad = await connection.testRuntime('__auth', { timeoutMs: 15000 });
 ok('auth failure is classified, not just failed', bad.ok === false && bad.kind === 'auth_required', bad);
 ok('classified failure carries stderr evidence', /not logged in/.test(JSON.stringify(bad.diagnostics)), bad.diagnostics);

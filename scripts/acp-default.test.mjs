@@ -1,4 +1,4 @@
-/* ACP is advertised as the default runtime in adapter detection. */
+/* ACP is the only transport: Hermes is the harness, and it speaks ACP. */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,16 +17,16 @@ function ok(label, cond, detail) {
 }
 
 adapters.DEFS.__acp = { name: 'ACP Fake', bin: process.execPath, versionArgs: [], transport: 'acp', acpArgs: ['x'] };
-adapters.DEFS.__cli = { name: 'CLI Fake', bin: process.execPath, versionArgs: [], buildArgs: () => ['x'] };
 
 const acp = await adapters.detectAdapter('__acp');
-const cli = await adapters.detectAdapter('__cli');
-ok('detected adapters carry their transport', acp.transport === 'acp' && cli.transport === 'cli', { acp, cli });
+ok('detected adapters carry their transport', acp.transport === 'acp', acp);
 ok('detected ACP adapter is flagged for setup ranking', acp.acp === true, acp);
-ok('CLI adapter is not flagged as ACP', cli.acp === false, cli);
+ok('an unknown runtime id is not detected', (await adapters.detectAdapter('__nope')) === null);
 ok('Hermes definition uses ACP', adapters.DEFS.hermes.transport === 'acp', adapters.DEFS.hermes);
+ok('every harness declares the ACP transport',
+  Object.values(adapters.DEFS).every((d) => d.transport === 'acp'),
+  Object.fromEntries(Object.entries(adapters.DEFS).map(([k, d]) => [k, d.transport])));
 delete adapters.DEFS.__acp;
-delete adapters.DEFS.__cli;
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

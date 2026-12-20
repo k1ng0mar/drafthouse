@@ -1,5 +1,13 @@
 /* Drafthouse canvas runtime — injected into the artifact iframe.
- * Handles: element picking for comments, direct text editing, override styles. */
+ * Handles: element picking for comments, direct text editing, override styles.
+ *
+ * The overlay hues below (#d9622b inspect, #2f6fde arrange, #e0438f guides)
+ * are deliberately NOT on the Atelier studio palette. This file runs inside
+ * the generated page, where the studio's tokens are not defined, and these
+ * marks must stay legible over arbitrary artwork while telling three
+ * different operations apart by hue. Studio chrome uses the tokens; these
+ * are editing marks over content. The motion contract still applies: this
+ * runtime runs on the studio's 120ms state change. */
 (function () {
   'use strict';
   if (window.__dhRuntime) return;
@@ -37,7 +45,7 @@
     highlight.style.cssText =
       'position:absolute;pointer-events:none;z-index:2147483646;' +
       'outline:2px solid #d9622b;outline-offset:2px;border-radius:2px;' +
-      'background:rgba(217,98,43,0.08);transition:outline 60ms;';
+      'background:rgba(217,98,43,0.08);transition:outline 120ms;';
     document.documentElement.appendChild(highlight);
     return highlight;
   }

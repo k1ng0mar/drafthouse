@@ -87,6 +87,17 @@ let browser;
 function log(...a) { console.log(...a); }
 
 async function shot(page, name) {
+  // Panels enter on a 220ms opacity animation. A screenshot taken mid-flight
+  // catches the popover half-transparent with the artboard bleeding through,
+  // which reads as a rendering bug rather than a timing artefact.
+  await page.waitForFunction(() => {
+    for (const el of document.querySelectorAll('.popover, .menu, dialog')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if (parseFloat(cs.opacity) < 0.999) return false;
+    }
+    return true;
+  }, null, { timeout: 3000 }).catch(() => {});
   const file = path.join(OUT, `${name}.png`);
   await page.screenshot({ path: file, fullPage: false });
   return path.relative(ROOT, file);
@@ -244,7 +255,7 @@ const TESTS = [
         checks: [
           ['all three themes apply', checking],
           ['each theme has its own background', distinct === 3],
-          ['each theme has its own body font', /Zodiak/.test(seen[0].font) && /Ranade/.test(seen[1].font) && /Satoshi/.test(seen[2].font)],
+          ['every theme wears the Atelier pairing', seen.every((x) => /Lato/.test(x.font))],
           ['choice survives reload', persisted === 'midnight'],
         ],
       };
@@ -632,11 +643,31 @@ const TESTS = [
     async run(page) {
       await openStudio(page, realDesign);
       await page.click('#btn-export');
+      // The menu lives inside #filebar; when that had overflow:hidden the
+      // dropdown was clipped to a 1px sliver, so Export looked broken and
+      // elementFromPoint at the menu's centre returned the canvas iframe.
+      const menuState = await page.evaluate(() => {
+        const m = document.getElementById('export-menu');
+        const r = m.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { hitTestable: !!(hit && (m === hit || m.contains(hit))),
+          fullyInClip: (() => {
+            for (let el = m.parentElement; el; el = el.parentElement) {
+              const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+              if (!/(hidden|clip)/.test(cs.overflow + cs.overflowX + cs.overflowY)) continue;
+              if (r.top < b.top || r.bottom > b.bottom || r.left < b.left || r.right > b.right) return false;
+            }
+            return true;
+          })() };
+      });
       const s = await shot(page, 'export-menu');
       const items = await page.$$eval('#export-menu [data-export]', (els) => els.map((e) => e.dataset.export));
       const formats = await page.evaluate(async (id) => {
         const out = {};
-        for (const [k, u] of [['pdf', 'export.pdf'], ['pptx', 'export.pptx'], ['zip', 'export.zip']]) {
+        // The fixture has been edited by earlier checks; the export formats are
+        // what this test covers, so use the explicit override the UI asks for
+        // when a standing P0 would otherwise block the door.
+        for (const [k, u] of [['pdf', 'export.pdf?force=1'], ['pptx', 'export.pptx?force=1'], ['zip', 'export.zip?force=1']]) {
           const r = await fetch('/api/projects/' + id + '/' + u);
           const b = new Uint8Array(await r.arrayBuffer());
           out[k] = { status: r.status, type: r.headers.get('content-type'), magic: String.fromCharCode(...b.slice(0, 4)) };
@@ -644,9 +675,10 @@ const TESTS = [
         return out;
       }, realDesign);
       return {
-        shots: [s], notes: { items, formats },
+        shots: [s], notes: { items, formats, menuState },
         checks: [
           ['menu lists HTML, PDF, PowerPoint, ZIP and handoff', ['html', 'pdf', 'pptx', 'zip', 'handoff'].every((k) => items.includes(k))],
+          ['export menu is rendered where a click can reach it', menuState.hitTestable && menuState.fullyInClip],
           ['PDF downloads as a PDF', formats.pdf.status === 200 && formats.pdf.magic === '%PDF'],
           ['PPTX downloads as a ZIP container', formats.pptx.status === 200 && formats.pptx.magic.startsWith('PK')],
           ['folder downloads as a ZIP', formats.zip.status === 200 && formats.zip.magic.startsWith('PK')],

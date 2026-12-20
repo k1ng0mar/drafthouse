@@ -1,8 +1,8 @@
 # Drafthouse Studio
 
-An open-source design canvas for agent harnesses such as Hermes and Pantheon. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder.
+An open-source design canvas driven by the Hermes agent harness. Describe what you want, attach screenshots, a logo or a brief, and watch the design render live. Then refine it by chatting, commenting on elements, editing text, dragging things into place, or moving sliders made for that design. Export to HTML, PDF, PowerPoint or a folder.
 
-The work is done by an agent harness you already run: the studio finds the ones installed on this machine, tests each one with a tiny real turn, then gives the chosen harness its own project workspace and ACP session. Every screen it writes still goes through the mechanical gate and the design review before you see it. Harnesses can also drive the studio themselves over MCP or HTTP. There is no bring your own key path: fix rounds and the design review run through the same harness as generation.
+The work is done by the Hermes harness on your machine: the studio detects it, tests it with a tiny real turn, then gives each project its own workspace and ACP session. Every screen it writes still goes through the mechanical gate and the design review before you see it. Hermes can also drive the studio itself over MCP or HTTP. There is no bring your own key path and no other harness to pick from: fix rounds and the design review run through the same harness as generation.
 
 Every design is checked before you see it. A mechanical gate checks contrast, overflow, placeholder copy and common AI-template tells, and a critic model reviews the draft at the same time. One rewrite then fixes the gate's findings and the review's must-fix items together; a second runs only if a must-fix gate finding still stands. The best version seen is the one you get.
 
@@ -32,7 +32,7 @@ The server listens on `127.0.0.1` only, on purpose: it has no login, and it can 
 
 On first run, setup detects an ACP harness and connects it:
 
-- **Agent harness on this machine** (primary). The studio scans PATH and config folders, lists known harnesses, and offers a Test connection button that sends one real "reply ok" turn through that harness. Pick one (Hermes is the default) and each project gets a workspace under `data/projects/<id>/workspace`. Briefs, fix rounds and the design review all run there through ACP. The studio MCP server stays available for agents that call Drafthouse themselves.
+- **Agent harness on this machine.** The studio scans PATH and config folders for Hermes and offers a Test connection button that sends one real "reply ok" turn through it. Once connected, each project gets a workspace under `data/projects/<id>/workspace`. Briefs, fix rounds and the design review all run there through ACP. The studio MCP server stays available for agents that call Drafthouse themselves.
 
 After setup the studio opens on its home screen. The prompt card has attach, a design system picker with swatches, three takes, the agent or model in use, and a send button. Under it is a template grid (blank plus the nine artifact types). Below that is the library: projects with live thumbnails or as a list, searchable, and design systems with import cards. Type a brief such as "a one-pager for a solar installation startup" and press Enter. Projects have their own address (`#/p/<id>`), so the back button and bookmarks work.
 
@@ -63,7 +63,7 @@ Attach files with the Attach button, by dropping them on the chat panel or home 
 - **Images** (PNG, JPG, WebP, GIF, SVG, up to 10 MB) go to the model as pixels. The model decides from what the image shows and what you say: a logo or product photo is placed in the design, and a screenshot is used as a layout reference. SVGs with scripts, event handlers, embedded HTML or `javascript:` links are refused.
 - **Documents** (DOCX, PPTX, XLSX, TXT, MD, CSV, TSV, JSON, HTML, CSS, XML, YAML, up to 15 MB) are read as text and used as the content source: paragraphs and headings from Word, slide text and notes from PowerPoint, sheets as rows from Excel. Office files are read directly from their XML, with no extra dependencies.
 
-A model that can't read images still gets the file names, and the chat tells you so. Set a vision model to use images properly. Harness CLIs get the files copied into their sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
+A model that can't read images still gets the file names, and the chat tells you so. Set a vision model to use images properly. The harness gets the files copied into its sandbox. Files are listed in the Assets tab, and exports inline them so the HTML works on its own.
 
 ## Refining a design
 
@@ -95,7 +95,7 @@ Structure, colour and type are separate choices:
 
 `npm run audit:tokens` fails if any checked text pair in a direction, palette or saved design system drops below WCAG AA, or if a focus ring stops being distinct.
 
-The studio's own interface has three themes: Ink (Zodiak, warm paper and vermilion), Obsidian (Ranade, acid lime on graphite) and Midnight (Satoshi, cobalt on slate). Saved picks from the old four themes migrate to the closest new look.
+The studio's own interface wears **Drafthouse Atelier**: warm alabaster surfaces, espresso-charcoal ink and a clay accent, with Libre Baskerville for display, Lato for controls and Source Code Pro for hex values, tokens and contrast ratios. Three palettes remain — Ink (the spec's light environment), Obsidian (its own dark palette) and Midnight (its cool tertiary taken down to a dark ground) — but all three share that one pairing, because Atelier is a pairing rather than three voices. Forest green and amber are reserved strictly for check verdicts — pass and advisory. Crimson is the failure verdict, and doubles for the studio's error states and its delete affordance, so it is the one of the three that is not verdict-only. Every text pair in every theme clears WCAG AA and every focus ring clears 3:1, which `scripts/theme.test.mjs` re-derives from the stylesheet on each run rather than taking on trust. Saved picks from the old four themes migrate to the closest new look.
 
 ## Photographs
 
@@ -136,7 +136,7 @@ curl -s localhost:7749/api/harness/generate -H 'content-type: application/json' 
 
 The MCP server talks to the studio at `DRAFTHOUSE_URL` (default `http://127.0.0.1:7749`), so the studio must be running.
 
-**The other direction.** The studio can also run an installed agent CLI (`claude -p`, `codex exec`, `opencode run` and others) as its generator. Each run happens in a throwaway sandbox directory, so the agent can't touch studio source. Those runs use your own login in that CLI, and that tool's terms apply.
+**The other direction.** The studio runs Hermes itself as its generator. Each run happens in a throwaway sandbox directory, so the agent can't touch studio source. Those runs use your own Hermes login, and that tool's terms apply.
 
 ## Configuration
 
@@ -166,7 +166,7 @@ The studio has no accounts: it trusts whoever can reach `127.0.0.1:<PORT>`. What
 - **Uploads:** Office files go through a ZIP reader that checks sizes, offsets, overlaps and CRCs, and XML is scanned in linear time, so hostile files fail fast instead of stalling the server. Attachments are served with a sandbox CSP and `nosniff`.
 - **Imports:** website and repo imports resolve the host and refuse private, loopback and link-local addresses (IPv4 and IPv6, including mapped forms); the measuring browser sends every request, redirect hops included, through a guard proxy that resolves each host itself and refuses those addresses. Clones are https-only with hooks and submodules off. Local folder imports are limited to your home directory, not hidden folders.
 - **Photos:** photo subjects the model writes are sent as search terms to `commons.wikimedia.org` and `api.openverse.org`. Downloads are https only, refuse internal addresses at every redirect, must be JPEG, PNG or WebP, and are capped at 8 MB.
-- **Harnesses:** an agent CLI runs inside the project's workspace folder and is stopped when you close the tab. `project.json` and the studio source tree are outside that folder. Session handles are stored in `sessions.json` with mode 600; credentials are never copied there. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever that CLI allows in headless mode. Copilot CLI may write files inside its run folder and is refused shell commands. Choose harnesses you trust.
+- **Harnesses:** Hermes runs inside the project's workspace folder and is stopped when you close the tab. `project.json` and the studio source tree are outside that folder. Session handles are stored in `sessions.json` with mode 600; credentials are never copied there. It runs with your environment, minus the studio's own settings, and its own login, so it can do whatever it allows in headless mode. Choose a harness you trust.
 
 ## Layout
 
@@ -232,9 +232,9 @@ The browser suite copies `scripts/fixtures/e2e-data` into a temporary folder, st
 
 - **Every design says `render-unverified`.** `playwright-core` or Chrome is missing. Run `npm install`, install Chrome or Chromium, or point `DH_CHROME` at the binary. In a container running as root, Chrome needs `--no-sandbox`, which the studio adds automatically for root.
 - **Renders take minutes.** The project folder is on a slow or synced drive. The server caches `playwright-core` in `~/.cache/drafthouse/pw` at start; run `npm run pw:cache` once if the cache is missing.
-- **`config.json is not valid JSON` at start.** The studio refuses to overwrite a damaged config, because it holds your keys. Fix the file or move it away and run setup again.
+- **`config.json is not valid JSON` at start.** The studio refuses to overwrite a damaged config. Fix the file or move it away and run setup again.
 - **403 "Unknown Host header".** Open the studio at `http://127.0.0.1:<PORT>` or `http://localhost:<PORT>`. Other hostnames are refused on purpose.
-- **A harness never answers.** Each harness run times out after 15 minutes. Check that the CLI works on its own (`hermes -z "hi"`, `claude -p`), and that its login has not expired.
+- **A harness never answers.** Each harness run times out after 15 minutes. Check that Hermes works on its own (`hermes -z "hi"`), and that its login has not expired.
 
 ## Contributing
 

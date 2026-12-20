@@ -2,18 +2,19 @@
 'use strict';
 /*
  * Drafthouse Studio MCP server (stdio).
- * Lets ANY harness — Hermes, pi, Claude Code, anything MCP-aware — drive the
- * studio: generate designs, refine them, list/export projects.
+ * Lets ANY MCP-aware agent — Hermes itself, or another agent that already
+ * runs Drafthouse — drive the studio: generate designs, refine them,
+ * list/export projects.
  *
- * Requires the studio server running (default http://127.0.0.1:7749).
- * Configure with: DRAFTHOUSE_URL=http://127.0.0.1:7749
+ * Requires the studio server running (default http://127.0.0.1:7750, the port
+ * drafthouse-studio.service uses). Configure with: DRAFTHOUSE_URL=http://127.0.0.1:7750
  */
 
 const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
-const BASE = process.env.DRAFTHOUSE_URL || 'http://127.0.0.1:7749';
+const BASE = process.env.DRAFTHOUSE_URL || 'http://127.0.0.1:7750';
 const MODE = process.env.DRAFTHOUSE_MCP_MODE || 'studio';
 const PROJECT_ID = process.env.DRAFTHOUSE_PROJECT_ID || '';
 /** Generation runs the gate and critic, which can take minutes. */

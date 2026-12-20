@@ -27,7 +27,7 @@ if (!file) { console.log(JSON.stringify({ ok: false, why: 'no file argument', fi
  */
 async function collectExtra() {
   const out = { covered: [], overImage: [], imageHidden: [], hidden: [], broken: 0, hierarchy: null,
-    tightLines: 0, capsBody: 0, wideTrack: 0, crushedHead: 0, longLines: 0, cramped: [], headingGaps: 0, nested: { count: 0, depth: 0 } };
+    tightLines: 0, capsBody: 0, wideTrack: 0, crushedHead: 0, longLines: 0, cramped: [], headingGaps: 0, nested: { count: 0, depth: 0 }, smallTargets: [] };
   const vh = window.innerHeight;
   const vw = document.documentElement.clientWidth;
   const parse = (s) => { const m = String(s).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
@@ -187,6 +187,18 @@ async function collectExtra() {
     const h = b.getBoundingClientRect().height;
     if (parseFloat(cs.paddingLeft) < 8 || parseFloat(cs.paddingRight) < 8 || (parseFloat(cs.paddingTop) < 4 && h < fs * 1.9)) {
       if (out.cramped.length < 6) out.cramped.push(words(b).slice(0, 30) || sel(b));
+    }
+  }
+  // Pointer targets too small to hit reliably. An inline link inside a
+  // sentence is exempt (the WCAG 2.5.8 exception — the words around it are
+  // the target); a control that stands on its own is not.
+  for (const b of document.querySelectorAll('button, a, [role=button], select, textarea, input')) {
+    if (!shown(b)) continue;
+    if (b.tagName === 'INPUT' && /^(?:checkbox|radio|hidden|range|file|image)$/i.test(b.type || '')) continue;
+    if (b.tagName === 'A' && getComputedStyle(b).display === 'inline') continue;
+    const r = b.getBoundingClientRect();
+    if (r.width < 24 || r.height < 24) {
+      if (out.smallTargets.length < 6) out.smallTargets.push(`“${(words(b).slice(0, 30) || sel(b))}” ${Math.round(r.width)}×${Math.round(r.height)}px`);
     }
   }
   // Headings that sit nearer the block above than their own content.
@@ -463,6 +475,7 @@ try {
         if (x.crushedHead) add('P2', 'type-tracking', `${x.crushedHead} heading(s) with letter spacing tighter than -0.05em. Letters start to touch; loosen it.`);
         if (x.longLines) add('P2', 'render-line-length', `${x.longLines} paragraph(s) wider than about 85 characters a line. Cap text columns near 65–75 characters (max-width: 65ch).`);
         if (x.cramped.length) add('P2', 'render-cramped', `${x.cramped.length} button(s) or framed link(s) with their label against the edge (“${x.cramped[0]}”). Give controls at least 8px of side padding.`);
+        if (x.smallTargets && x.smallTargets.length) add('P1', 'render-tap-target', `${x.smallTargets.length} control(s) under 24×24px${at} (${x.smallTargets[0]}). Pointer targets want to be 44×44px; 24px is the floor.`);
         if (x.headingGaps >= 2) add('P2', 'render-heading-spacing', `${x.headingGaps} heading(s) sit closer to the block above than to their own content. More space above a heading than below it.`);
         if (x.nested.depth >= 3) add('P1', 'tell-nested-cards', `Cards nested ${x.nested.depth} deep. Flatten: use spacing, type and rules instead of boxes inside boxes.`);
         else if (x.nested.count) add('P2', 'tell-nested-cards', `${x.nested.count} framed box(es) inside other framed boxes. One container level is usually enough.`);

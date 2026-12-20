@@ -1,7 +1,8 @@
 /*
  * HTTP-level tests: starts the studio on a free port with a throwaway data
- * folder and a fake model endpoint, then checks request guards, error codes,
- * the per-project generation lock, version numbering and key handling.
+ * folder, a fake `hermes` on PATH and a fake model endpoint behind it, then
+ * checks request guards, error codes, the per-project generation lock,
+ * version numbering and key handling.
  *
  *   node scripts/server.test.mjs
  */
@@ -12,7 +13,9 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
+const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0;
 let fail = 0;
@@ -40,10 +43,37 @@ const model = http.createServer(async (req, res) => {
 const modelPort = await freePort();
 await new Promise((r) => model.listen(modelPort, '127.0.0.1', r));
 
+// The studio is harness-only, so generation is driven through a fake `hermes`
+// placed first on PATH. It speaks ACP and forwards each prompt to the model
+// endpoint above — which is also what holds the first request open, so the
+// lock test still has a generation in flight to collide with.
+const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-bin-'));
+const hermesLog = path.join(binDir, 'prompts.jsonl');
+fs.writeFileSync(
+  path.join(binDir, 'hermes'),
+  `#!/bin/sh\nexec "${process.execPath}" "${path.join(ROOT, 'scripts', 'fake-hermes.js')}" "$@"\n`,
+  { mode: 0o755 },
+);
+const harnessPrompts = () => {
+  try {
+    return fs.readFileSync(hermesLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  } catch { return []; }
+};
+
 const port = await freePort();
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-srv-'));
-fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ active: 'fake', providers: [{ id: 'fake', name: 'Fake', baseUrl: `http://127.0.0.1:${modelPort}/v1`, apiKey: 'sk-real-secret-key', model: 'm' }] }), { mode: 0o600 });
-const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(port), DRAFTHOUSE_DATA: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ driver: 'hermes' }), { mode: 0o600 });
+const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+  env: {
+    ...process.env,
+    PORT: String(port),
+    DRAFTHOUSE_DATA: data,
+    PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+    FAKE_MODEL_URL: `http://127.0.0.1:${modelPort}/v1`,
+    FAKE_HERMES_LOG: hermesLog,
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
 let log = '';
 child.stdout.on('data', (d) => (log += d));
 child.stderr.on('data', (d) => (log += d));
@@ -104,9 +134,10 @@ try {
   ok('a screen added during a generation survives it', after.artboards.some((a) => a.id === addedDuring));
   // The picker's "default" system is not a choice: with no look named, three
   // directions are dealt, one is picked, and the generation follows it.
-  // BYOK is gone: the critic never uses a model endpoint. In an ACP setup it
-  // runs through the harness; this HTTP test has no harness, so it is skipped.
-  ok('the design review does not use a provider endpoint', prompts.filter((b) => b.includes('demanding senior design director')).length === 0, prompts.length);
+  // The design review shares generation's one path: the critic's prompt shows
+  // up at the harness, the same place every other turn goes.
+  const seenByHarness = harnessPrompts();
+  ok('the design review runs through the harness', seenByHarness.some((b) => b.includes('demanding senior design director')), seenByHarness.length);
   ok('at most two rewrites per design', prompts.filter((b) => b.includes('A RENDER CHECK')).length <= 2);
   ok('a direction is picked from three dealt ones', prompts.some((b) => b.includes('You choose a visual direction')));
   ok('the generation is given that one direction', prompts.some((b) => b.includes('ACTIVE VISUAL DIRECTION')));
@@ -155,12 +186,13 @@ try {
   const exp = await raw('GET', `/api/projects/${pid}/export`);
   ok('exported designs are served sandboxed (they are model-written HTML)', /sandbox/.test(exp.headers['content-security-policy'] || ''));
 
-  // BYOK is gone: provider fields are neither exposed nor writable.
+  // BYOK is gone: there is no provider field to read, and the config route
+  // ignores one if a client sends it anyway.
   const cfg = json(await raw('GET', '/api/config'));
-  ok('provider config is not exposed to the browser', cfg.providers === undefined && cfg.active === undefined);
+  ok('provider config is not exposed to the browser', cfg.providers === undefined && cfg.active === undefined && cfg.apiKey === undefined);
   await raw('POST', '/api/config', { body: { providers: [{ id: 'fake', baseUrl: 'https://evil.example/v1', apiKey: 'sk-real-secret-key' }] } });
   const saved = JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8'));
-  ok('provider config cannot be written back', saved.providers[0].baseUrl !== 'https://evil.example/v1' && saved.providers[0].apiKey === 'sk-real-secret-key');
+  ok('provider config cannot be written back', saved.providers === undefined && saved.apiKey === undefined, saved);
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   const setupJs = fs.readFileSync(path.join(ROOT, 'public', 'setup.js'), 'utf8');
   ok('BYOK UI is gone', !/bring your own key|setup-api|provider-list|su-key/i.test(indexHtml) && !/renderByok|api-connect|su-fetch/i.test(setupJs));
@@ -175,6 +207,9 @@ try {
   ok('design systems list', (await raw('GET', '/api/design-systems')).status === 200);
   ok('the default design system loads', json(await raw('GET', '/api/design-systems/default')).id === 'default');
   const detect = json(await raw('GET', '/api/setup/detect'));
+  const harnessDefs = require('../lib/routes/setup').HARNESS_DEFS;
+  const adapterDefs = require('../lib/adapters').DEFS;
+  ok('the setup catalog is the runnable adapter catalog', Object.keys(harnessDefs).join() === Object.keys(adapterDefs).join(), Object.keys(harnessDefs));
   ok('setup detection points at the real MCP server file', fs.existsSync(detect.mcpPath || ''), detect.mcpPath);
   ok('setup detection lists known harnesses only', (detect.harnesses || []).every((h) => h.known), (detect.harnesses || []).filter((h) => !h.known));
   ok('setup detection has no --help MCP guesses', !(detect.harnesses || []).some((h) => /--help mentions MCP/.test(h.evidence || '')));
@@ -196,6 +231,7 @@ try {
   const marked = await raw('POST', `/api/projects/${dpid}/ignore`, { body: { rule: 'tell-hard-shadow' } });
   const dsaved = json(await raw("GET", `/api/projects/${dpid}`));
   ok('a taste check can be marked deliberate', marked.status === 200 && /<body data-dh-ignore="tell-hard-shadow">/.test(dsaved.artifact.html), marked.body.slice(0, 200));
+  ok('the deliberate rule is recorded on the project, not only in its HTML', (dsaved.ignored || []).includes('tell-hard-shadow'), dsaved.ignored);
 
   // Canvas writes go through the gate loop, not the direct save route.
   const gpid = json(await raw('POST', '/api/projects', { body: { name: 'gated canvas write' } })).id;
@@ -206,10 +242,18 @@ try {
   const gsaved = json(await raw('GET', `/api/projects/${gpid}`));
   ok('gated save stores the gated html on the active screen', gsaved.artifact.html === gated.html && (gsaved.versions || []).length === 1, { gated: (gated.html || '').slice(0, 120), saved: (gsaved.artifact || {}).html && gsaved.artifact.html.slice(0, 120) });
   ok('gated save rejects a document that is not html', (await raw('POST', `/api/projects/${gpid}/gated-save`, { body: { html: 'hello' } })).status === 400);
+  // Two canvas writes at once must not interleave: the second is refused while
+  // the first is still gating, exactly like generate/refine.
+  const g1 = raw('POST', `/api/projects/${gpid}/gated-save`, { body: { html: gdoc, note: 'concurrent one' } });
+  const g2 = raw('POST', `/api/projects/${gpid}/gated-save`, { body: { html: gdoc, note: 'concurrent two' } });
+  const [gr1, gr2] = await Promise.all([g1, g2]);
+  const gcodes = [gr1.status, gr2.status].sort();
+  ok('a second gated save on a busy project is a 409', gcodes[0] === 200 && gcodes[1] === 409, gcodes);
 } finally {
   child.kill();
   model.close();
   fs.rmSync(data, { recursive: true, force: true });
+  fs.rmSync(binDir, { recursive: true, force: true });
 }
 if (fail) console.log(log.slice(-1500));
 console.log(`\n${pass}/${pass + fail} passed`);

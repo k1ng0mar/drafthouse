@@ -24,7 +24,6 @@ async function api(path, body, method = body ? 'POST' : 'GET', opts = {}) {
 async function streamSSE(path, body, onEvent) {
   const ctl = new AbortController();
   state.streamAbort = ctl;
-  state.streamOwner = (state.project && state.project.id) || body.projectId || null;
   const res = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -84,14 +83,17 @@ function flushSaves({ keepalive = false } = {}) {
 }
 /**
  * Before the open project changes: leave edit modes and send pending saves.
- * A running generation is not cancelled: it keeps going on the server and is
- * saved to its own project; this tab just stops showing it.
+ * A running generation is cancelled: its stream would otherwise keep painting
+ * into whatever project is opened next.
  */
 function leaveProject() {
   if (state.project && state.mode !== 'view') setMode('view');
   flushSaves();
-  if (state.streaming && state.project) addMsg('system-note', 'Still working on this design in the background. It will be in the project when you come back.');
-  state.streamAbort = null; // detached: its events are ignored from now on
+  if (state.streaming) {
+    if (state.streamAbort) state.streamAbort.abort();
+    addMsg('system-note', 'Cancelled the running generation when you left. The last saved version is unchanged.');
+  }
+  state.streamAbort = null;
   state.streaming = false;
   if ($('btn-send')) $('btn-send').disabled = false;
 }
@@ -202,6 +204,7 @@ function addMsg(cls, text, opts = {}) {
 }
 
 function setGateStatus(report) {
+  state.gate = report || null;
   if (!$('props-panel').classList.contains('hidden')) loadProps();
   const el = $('gate-status');
   if (!report) { el.textContent = ''; el.className = 'gate-status'; return; }
@@ -397,6 +400,7 @@ async function runGenStream(path, body, note) {
           addMsg('assistant', `v${evt.version} is on the canvas — the gate ${evt.gate && evt.gate.pass ? 'passed' : 'flagged issues (shown above)'}.${criticLine(evt.critic)} Refine in chat, comment on elements, or edit text directly.`, { ver: 'v' + evt.version });
         }
         reportActivity(evt.gate, evt.critic, evt.artboardId);
+        setGateStatus(evt.gate);
         state.shownVersion = null;
         if (typeof renderSuggestions === 'function') renderSuggestions(evt.suggestions);
       } else if (evt.type === 'error') {
@@ -423,6 +427,7 @@ function finishStream(ctl) {
 }
 
 async function generate(brief) {
+  if (state.streaming) { addMsg('system-note', 'A generation is already running. Wait for it to finish or leave the project to cancel it.'); return; }
   state.streaming = true;
   $('btn-send').disabled = true;
   const files = takeAttachments();
@@ -671,6 +676,8 @@ function renderInterview(questions) {
 
 async function refine(payload, userText) {
   if (!state.project || !state.project.artifact) { addMsg('error', 'Generate a design first.'); return; }
+  if (state.streaming) { addMsg('system-note', 'A generation is already running. Wait for it to finish or leave the project to cancel it.'); return; }
+  const owner = state.project.id;
   state.streaming = true;
   $('btn-send').disabled = true;
   const files = takeAttachments();
@@ -682,6 +689,8 @@ async function refine(payload, userText) {
   let myStream = null;
   try {
     const pending = streamSSE('/api/refine', { projectId: state.project.id, ...payload, attachments: files.ids.length ? files.ids : undefined, overrides: state.overrides, baseHtml: state.project.artifact.html, adapter: state.config && state.config.driver || undefined }, (evt) => {
+      // A stream that outlived its project must not paint into the next one.
+      if (!state.project || state.project.id !== owner) return;
       if (evt.type === 'delta') {
         acc = evt.append ? acc + evt.text : evt.text;
         const now = Date.now();
@@ -701,6 +710,7 @@ async function refine(payload, userText) {
         note.remove();
         addMsg('assistant', `Updated to v${evt.version}.${criticLine(evt.critic)}`, { ver: 'v' + evt.version });
         reportActivity(evt.gate, evt.critic, evt.artboardId);
+        setGateStatus(evt.gate);
         state.shownVersion = null;
         // The refined result is its own artifact — the old A/B set no longer applies.
         state.variantHtml = {};
@@ -1148,8 +1158,19 @@ async function exportAs(kind) {
   if (!state.project || !state.project.artifact || !state.project.artifact.html) { addMsg('system-note', 'Nothing to export yet.'); return; }
   const id = state.project.id;
   const ab = state.activeArtboard ? '?artboard=' + encodeURIComponent(state.activeArtboard) : '';
-  if (kind === 'html') { window.open('/api/projects/' + id + '/export' + ab, '_blank'); return; }
-  const url = { pdf: `/api/projects/${id}/export.pdf${ab}`, pptx: `/api/projects/${id}/export.pptx`, zip: `/api/projects/${id}/export.zip`, handoff: `/api/projects/${id}/handoff`, designmd: `/api/projects/${id}/design.md` }[kind];
+  // A design with standing must-fix findings can still leave, but only after
+  // the user has seen them and said so explicitly. The server enforces the
+  // same rule, so other clients cannot skip it silently.
+  let force = '';
+  const report = state.gate;
+  if (report && report.pass === false) {
+    const must = report.findings.filter((f) => f.severity === 'P0');
+    const rules = [...new Set(must.map((f) => f.rule))].join(', ');
+    if (!confirm(`This design still has ${must.length} must-fix gate finding${must.length === 1 ? '' : 's'} (${rules}).\n\nExport anyway?`)) return;
+    force = (ab ? '&' : '?') + 'force=1';
+  }
+  if (kind === 'html') { window.open('/api/projects/' + id + '/export' + ab + force, '_blank'); return; }
+  const url = { pdf: `/api/projects/${id}/export.pdf${ab}${force}`, pptx: `/api/projects/${id}/export.pptx${force}`, zip: `/api/projects/${id}/export.zip${force}`, handoff: `/api/projects/${id}/handoff`, designmd: `/api/projects/${id}/design.md` }[kind];
   const label = { pdf: 'PDF', pptx: 'PowerPoint', zip: 'folder', handoff: 'handoff notes', designmd: 'DESIGN.md' }[kind];
   const note = addMsg('system-note', `Preparing the ${label}…`);
   try {
@@ -1172,7 +1193,7 @@ async function exportAs(kind) {
   }
 }
 
-/* ACP harness is the only generation path. The badge names it, nothing else. */
+/* Installed harnesses are the generation path. The badge names the chosen one. */
 function updateBadge() {
   const cfg = state.config;
   const badge = $('model-badge');
@@ -1184,7 +1205,7 @@ function updateBadge() {
     badge.className = 'mono-badge ok';
   } else {
     badge.textContent = 'not connected';
-    badge.title = 'Connect an ACP harness in setup';
+    badge.title = 'Connect an installed harness in setup';
     badge.className = 'mono-badge err';
   }
   chip();

@@ -41,6 +41,7 @@ function renderHistory(versions) {
         state.overrides = (state.project.artifact && state.project.artifact.overrides) || { vars: {}, texts: {} };
         renderArtboardStrip();
         renderArtifact(r.html, true);
+        setGateStatus(state.project.gate);
         state.shownVersion = r.restoredFrom;
         addMsg('system-note', `Restored v${r.restoredFrom} as v${r.version}.`);
         renderHistory(state.project.versions);
