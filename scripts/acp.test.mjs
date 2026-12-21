@@ -32,6 +32,7 @@ const seen2 = JSON.parse(fs.readFileSync(path.join(cwd2, 'acp-calls.json'), 'utf
 ok('resume returns the same session handle', second.sessionId === 'test-session', second.sessionId);
 ok('resume reports resumed', second.resumed === true, second);
 ok('resume calls session/load with the handle and cwd', seen2.load.length === 1 && seen2.load[0].sessionId === 'test-session' && seen2.load[0].cwd === cwd2, seen2.load);
+ok('resume sends mcpServers to session/load (Hermes requires it)', Array.isArray(seen2.load[0].mcpServers), seen2.load[0]);
 ok('resume does not call session/new', !seen2.new.length, seen2.new);
 
 console.log(`\n${pass}/${pass + fail} passed`);

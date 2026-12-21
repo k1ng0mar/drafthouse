@@ -28,6 +28,12 @@ process.stdin.on('data', (chunk) => {
       record();
       send({ jsonrpc: '2.0', id: msg.id, result: { sessionId } });
     } else if (msg.method === 'session/load') {
+      // Hermes rejects a load without mcpServers (Invalid params), so the fake
+      // does too: a load that only works here is not a load that works.
+      if (!Array.isArray(msg.params.mcpServers)) {
+        send({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Invalid params: mcpServers is required' } });
+        continue;
+      }
       cwd = msg.params.cwd || cwd;
       calls.load.push(msg.params);
       sessionId = String(msg.params.sessionId || 'test-session');
