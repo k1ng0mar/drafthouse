@@ -1354,6 +1354,16 @@ function applyTheme(name) {
 for (const dot of document.querySelectorAll('#theme-switch .theme-dot')) {
   dot.addEventListener('click', () => applyTheme(dot.dataset.themeSet));
 }
+/* A radiogroup answers to arrow keys; the dots move focus and selection. */
+$('theme-switch').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const dots = [...document.querySelectorAll('#theme-switch .theme-dot')];
+  const cur = Math.max(0, dots.indexOf(document.activeElement));
+  const next = dots[(cur + (e.key === 'ArrowRight' ? 1 : dots.length - 1)) % dots.length];
+  next.focus();
+  applyTheme(next.dataset.themeSet);
+});
 applyTheme(localStorage.getItem(THEME_KEY) || 'ink');
 
 /* ---------- artboard filmstrip ---------- */

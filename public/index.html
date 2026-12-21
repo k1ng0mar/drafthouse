@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lato:wght@400;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
-<script>document.documentElement.dataset.theme = ({ folio: 'ink', paper: 'ink', noir: 'obsidian', slate: 'midnight' })[localStorage.getItem('dh-theme')] || localStorage.getItem('dh-theme') || 'ink';
+<script>(function () { var t = localStorage.getItem('dh-theme') || 'ink'; t = ({ folio: 'ink', paper: 'ink', noir: 'obsidian', slate: 'midnight' })[t] || t; document.documentElement.dataset.theme = ['ink', 'obsidian', 'midnight'].indexOf(t) >= 0 ? t : 'ink'; })();
 document.documentElement.dataset.view = /^#\/p\//.test(location.hash) ? 'project' : 'home';</script>
 </head>
 <body>

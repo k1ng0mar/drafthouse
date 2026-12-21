@@ -911,7 +911,9 @@ a.icon-btn { text-decoration: none; }
 @media (max-width: 900px) { #workspace { grid-template-columns: 1fr; } }
 #filebar { min-width: 0; }
 #canvas-panel, #canvas-toolbar { min-width: 0; }
-@media (max-width: 1180px) { #filebar-right #theme-switch, #filebar-right #model-badge { display: none; } }
+/* The harness badge is the first thing to go on a narrow file bar; the theme
+ * switch stays, because the studio has no other place to change the theme. */
+@media (max-width: 1180px) { #filebar-right #model-badge { display: none; } }
 @media (max-width: 640px) { #filebar #project-name { display: none; } }
 .project-card[hidden], .home-empty[hidden] { display: none; }
 

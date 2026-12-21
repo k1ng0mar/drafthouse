@@ -112,6 +112,8 @@ try {
   ok('runtime test needs a runtimeId', (await raw('POST', '/api/runtime/test', { body: {} })).status === 400);
   ok('runtime test reports unknown runtimes as not installed', (json(await raw('POST', '/api/runtime/test', { body: { runtimeId: 'not-a-runtime' } })).kind) === 'agent_not_installed');
   ok('the studio page refuses to be framed', /DENY/.test((await raw('GET', '/')).headers['x-frame-options'] || ''));
+  ok('static assets are revalidated (no stale UI after an update)', /no-cache/.test((await raw('GET', '/style.css')).headers['cache-control'] || ''));
+  ok('API responses are never cached', /no-store/.test((await raw('GET', '/api/config')).headers['cache-control'] || ''));
 
   // Lock: start a generation that the fake model holds open, then try two more.
   const first = fetch(B + '/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: pid, brief: 'first brief, just build it', designSystemId: 'default' }) });
